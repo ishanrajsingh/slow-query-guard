@@ -33,8 +33,10 @@ and is disabled rather than billed when its credit runs out.
    gh variable set AZURE_SUBSCRIPTION_ID --body "..."
    ```
 
-4. Run the **Deploy demo** workflow. The first run pushes the image as a private package, which
-   Azure cannot read, so it fails. Make the package public in its GitHub settings and run it again.
+4. Run the **Deploy demo** workflow. It ends by testing the live site and prints the address.
+
+   Azure can only read a public image. In a private repository the image is private too, so make
+   the package public in its GitHub settings first.
 
 After that, every push to `main` that changes the demo deploys it.
 

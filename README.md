@@ -6,6 +6,8 @@ A query can be fast on launch day and painful a year later, only because the tab
 Query Guard forecasts that day from the statistics PostgreSQL already keeps. It never copies
 your rows.
 
+**[Try the live demo](https://slowguard-demo.mangosky-ab7211eb.centralindia.azurecontainerapps.io/)**. It sleeps when nobody is visiting, so the first load can be slow.
+
 ![Forecast showing product_sales crossing its limit on 21 May 2027](docs/report.jpg)
 
 For each query it reports:
@@ -46,7 +48,7 @@ slowguard check --snapshot examples/shop/snapshot.json --schema examples/shop/sc
 
 Open `report.html`, then run `docker compose down` to stop the sandbox.
 
-To try the interactive demo site instead, see [how to run it or deploy it to Azure](docs/deploy.md).
+You can also [run the demo site yourself or deploy it to Azure](docs/deploy.md).
 
 ## Use it on your database
 
