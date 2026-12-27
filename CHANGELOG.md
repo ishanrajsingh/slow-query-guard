@@ -6,7 +6,7 @@ how things work.
 ## 0.2.0
 
 ### Added
-- Live demo where visitors describe their own app and feel how slow it will get.
+- Live demo: a six-step tour of why apps get slow, and a page to try your own numbers.
 - Azure Container Apps template and automatic deployment.
 - `slowguard --version`.
 - Project roles, code of conduct and release process.

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try your own numbers | Slow Query Guard</title>
+<meta name="description" content="Answer a few questions about your app and see the month it will start to feel slow, and how to prevent it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 13C8 13 11 9 14 2' fill='none' stroke='%23257de0' stroke-width='2.5' stroke-linecap='round'/></svg>">
+<style>
+/*CHART_CSS*/
+/*DEMO_CSS*/
+h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; letter-spacing: -.01em; margin-bottom: 10px; text-wrap: balance; }
+.lead { font-size: 17px; max-width: 60ch; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 24px; color: var(--soft); }
+.columns { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 40px; align-items: start; }
+form { background: var(--panel); border-radius: 12px; padding: 22px; display: grid; gap: 20px; }
+form label, legend { font-weight: 600; display: block; padding: 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.hint { color: var(--soft); font-size: 13px; margin-top: 4px; }
+.error { color: var(--warn); font-size: 13px; margin-top: 4px; }
+input[type="text"], input[type="number"], select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid #8b8f94; border-radius: 6px; width: 100%; min-height: 42px; padding: 0 10px; margin-top: 6px; }
+.unit { display: flex; align-items: center; gap: 8px; }
+.unit input { max-width: 130px; }
+.unit span { margin-top: 6px; }
+input[type="range"] { width: 100%; height: 28px; margin: 4px 0 0; accent-color: var(--button); }
+input[type="radio"], input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--button); }
+form .choice { display: flex; gap: 9px; align-items: center; min-height: 34px; font-weight: 400; cursor: pointer; }
+#result { transition: opacity .15s; }
+#result[aria-busy="true"] { opacity: .5; }
+#answer { font-size: clamp(24px, 3vw, 32px); font-weight: 650; line-height: 1.2; color: var(--ink); text-wrap: balance; margin-bottom: 8px; }
+#answer mark { background: none; color: var(--warn); }
+#answer.fine mark { color: var(--good); }
+section > section { margin-top: 36px; }
+h2 { font-size: 20px; margin: 0 0 4px; }
+.when { display: flex; justify-content: space-between; color: var(--soft); font-size: 13px; }
+.phone { border: 1px solid var(--line); border-radius: 10px; margin-top: 14px; overflow: hidden; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; background: var(--panel); }
+.bar p { color: var(--ink); }
+.list { padding: 6px 16px 12px; min-height: 172px; }
+.list div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.list div:last-child { border: 0; }
+.list span { min-width: 0; }
+.loading span { color: transparent; background: var(--line); border-radius: 4px; animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { opacity: .45; } }
+.switch { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.switch button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: #fff; }
+pre { background: var(--panel); border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.about { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 40px; }
+#peek { display: none; }
+@media (max-width: 860px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  #peek { display: block; position: sticky; bottom: 8px; margin-top: 12px; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 12px 16px; font-weight: 600; text-decoration: none; }
+}
+@media (prefers-reduced-motion: reduce) { #result { transition: none; } .loading span { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+<div class="top"><a href="./">← Guided tour</a><a href="SOURCE_URL">Code on GitHub</a></div>
+<h1>Try your own numbers</h1>
+<p class="lead">Describe your app to see the month it will start to feel slow, and how to prevent it.</p>
+<div class="examples">Start from an example:
+<button type="button" data-example="shop">Online shop</button>
+<button type="button" data-example="chat">Chat app</button>
+<button type="button" data-example="school">School portal</button>
+</div>
+<div class="columns">
+<form id="form" novalidate>
+<div><label for="thing">What does your app store?</label>
+<input id="thing" type="text" maxlength="24" size="24" autocomplete="off" spellcheck="false"></div>
+<div><label for="rows">How many <span data-thing></span> are there now?</label>
+<input id="rows" type="number" min="1000" max="50000000" step="any" inputmode="numeric">
+<p class="hint" id="rows-hint"></p></div>
+<div><label for="growth">How fast does that grow?</label>
+<input id="growth" type="range" min="1" max="20" step="1">
+<p class="hint" id="growth-hint"></p></div>
+<div><label for="page">Which page worries you?</label>
+<select id="page">
+<option value="search"></option>
+<option value="owner"></option><option value="newest"></option><option value="week"></option><option value="total"></option><option value="open"></option>
+</select></div>
+<div><label for="now">How long does it take to load now?</label>
+<div class="unit"><input id="now" type="number" min="1" max="60000" step="any" inputmode="decimal"><span>milliseconds</span></div>
+<p class="hint" id="now-hint">1,000 milliseconds is 1 second. Not sure? Keep this guess.</p></div>
+<fieldset><legend>When would you call it slow?</legend>
+<label class="choice"><input type="radio" name="limit" value="300">After 0.3 seconds</label>
+<label class="choice"><input type="radio" name="limit" value="1000">After 1 second</label>
+<label class="choice"><input type="radio" name="limit" value="3000">After 3 seconds</label></fieldset>
+<div id="indexed-row"><label class="choice"><input id="indexed" type="checkbox">It already has a database index</label>
+<p class="hint">Leave this off if you are not sure.</p></div>
+<a id="peek" href="#result"></a>
+</form>
+<section id="result" aria-busy="true">
+<p id="answer" role="status">Working it out…</p>
+<p id="range"></p>
+<p id="big"></p>
+<section>
+<h2>See how it will feel</h2>
+<p>Move forward in time, then open the page.</p>
+<input id="time" type="range" min="0" max="24" step="1" aria-label="Months from now">
+<div class="when"><span>Today</span><span>1 year</span><span>2 years</span></div>
+<div class="phone"><div class="bar"><p id="moment"></p><button type="button" class="main" id="open">Open the page</button></div>
+<div class="list" id="list"></div></div>
+</section>
+<section id="fix">
+<h2>How to prevent it</h2>
+<p id="advice"></p>
+<div class="switch" id="switch" role="group" aria-label="Compare"><button type="button" data-fix="false">Without the fix</button><button type="button" data-fix="true">With the fix</button></div>
+<pre id="sql"></pre>
+<p class="hint" id="sql-hint">For your developer. Table and column names will differ in your database.</p>
+</section>
+<section>
+<h2>Loading time over the next two years</h2>
+<p>The line is the likely time. The shaded area is how far off it could be.</p>
+<div id="chart"></div>
+</section>
+</section>
+</div>
+<div class="about">
+<div><h2>Where the answer comes from</h2><p>Your numbers describe a typical table. A real PostgreSQL database then plans your page as if two more years of data were already there. Nothing you type is saved.</p></div>
+<div><h2>How far to trust it</h2><p>It is an estimate. In our tests on made-up data, the tool caught 21 of 22 slowdowns with 1 false alarm. It covers growing data, not extra visitors or a slow network.</p></div>
+<div><h2>Check your real app</h2><p>The full tool reads your own database’s statistics, never its rows, and warns you on GitHub before a slow change goes live. <a href="SOURCE_URL#use-it-on-your-database">See how to set it up</a>.</p></div>
+</div>
+</main>
+<script>
+/*CHART_JS*/
+/*DEMO_JS*/
+const PAGES = { search: t => `Searching ${t} by name or number`, owner: t => `One customer’s ${t}`, newest: t => `The newest ${t}`, week: t => `This week’s ${t}, added up`, total: t => `All ${t}, added up`, open: t => `Opening one item from ${t}` };
+const ADVICE = {
+  total: "An index does not help here, because the page reads everything. Keep a running total and update it as data arrives, instead of adding it all up each time.",
+};
+let data = null, fixed = false, asked = 0, loading = 0, mark = null;
+
+const thing = () => $("thing").value.trim() || "records";
+const table = () => thing().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "records";
+const limit = () => document.querySelector('[name="limit"]:checked').value;
+const month = d => dayText(data.taken_at, d, { month: "long", year: "numeric" });
+const away = d => d < 45 ? "a few weeks" : Math.round(d / DAYS) + " months";
+const now = () => fixed && data.fix ? data.fix : data;
+const day = () => Math.min(730, $("time").value * DAYS);
+
+function words() {
+  document.querySelectorAll("[data-thing]").forEach(n => n.textContent = thing());
+  for (const o of $("page").options) o.textContent = PAGES[o.value](thing());
+  const g = +$("growth").value;
+  $("growth-hint").textContent = `${g}% more each month. That doubles in about ${Math.round(Math.log(2) / Math.log(1 + g / 100))} months.`;
+  const rows = $("rows"), ok = rows.value !== "" && rows.checkValidity();
+  $("rows-hint").textContent = ok ? (rows.value >= 1e6 ? "That is " + count(+rows.value) + "." : "") : "Enter a number from 1,000 to 50,000,000.";
+  $("rows-hint").className = ok ? "hint" : "error"; rows.setAttribute("aria-invalid", !ok);
+  const speed = $("now"), fine = speed.value !== "" && speed.checkValidity();
+  $("now-hint").textContent = fine ? "1,000 milliseconds is 1 second. Not sure? Keep this guess." : "Enter a time from 1 to 60,000 milliseconds.";
+  $("now-hint").className = fine ? "hint" : "error"; speed.setAttribute("aria-invalid", !fine);
+  $("indexed-row").hidden = ["total", "open"].includes($("page").value);
+  return ok && fine;
+}
+function rowsOf(node, names) {
+  node.replaceChildren(...names.map(([a, b]) => { const d = document.createElement("div"); for (const t of [a, b]) { const s = document.createElement("span"); s.textContent = t; d.append(s); } return d; }));
+}
+function moment() {
+  loading++; $("open").disabled = false; $("list").classList.remove("loading");
+  const months = +$("time").value, v = at(now(), day()), n = +$("rows").value * (1 + $("growth").value / 100) ** (day() / DAYS);
+  $("moment").textContent = `${months ? month(day()) : "Today"}: ${count(n)} ${thing()}, loads in ${time(v)}`;
+  $("time").setAttribute("aria-valuetext", $("moment").textContent);
+  rowsOf($("list"), [["Press “Open the page” to try it", ""]]);
+  mark?.(data.points.reduce((m, p, i) => Math.abs(p[0] - day()) < Math.abs(data.points[m][0] - day()) ? i : m, 0));
+}
+async function openPage() {
+  const mine = ++loading, v = at(now(), day()), wait = Math.min(v, 8000);
+  const items = [["Item one", "Ready"], ["Item two", "Ready"], ["Item three", "Ready"]];
+  rowsOf($("list"), items); $("list").classList.add("loading"); $("open").disabled = true;
+  await new Promise(done => setTimeout(done, wait));
+  if (mine !== loading) return;
+  $("list").classList.remove("loading"); $("open").disabled = false;
+  rowsOf($("list"), [[`Loaded in ${time(v)}`, v > data.limit_ms ? "Too slow" : "Fast enough"], ...items.slice(0, 2).map((_, i) => [`${thing()[0].toUpperCase() + thing().slice(1)} result ${i + 1}`, "Ready"])]);
+}
+function draw() { mark = drawChart($("chart"), { ...now(), limit_ms: data.limit_ms, query: "Loading time" }, data.taken_at, 260); }
+function render() {
+  const r = now(), answer = $("answer"), good = r.likely_day === null, mark = document.createElement("mark");
+  answer.className = good ? "fine" : "";
+  mark.textContent = good ? "stay fast for at least 2 years" : r.likely_day === 0 ? "already slow" : month(r.likely_day);
+  answer.replaceChildren(good ? (fixed ? "With the fix, this page should " : "This page should ") : r.likely_day === 0 ? "This page is " : fixed ? "Even with the fix, it will feel slow around " : "This page will start to feel slow around ", mark, ".");
+  $("range").textContent = good
+    ? (r.earliest_day === null ? `In two years it should load in ${about(at(r, 730))}.` : `If things go worse than expected, it could feel slow from ${month(r.earliest_day)}.`)
+    : r.likely_day === 0 ? `It takes ${time(r.today_ms)} now, over your limit of ${time(data.limit_ms)}.`
+    : `That is about ${away(r.likely_day)} away. It could be as early as ${month(r.earliest_day)}${r.latest_day === null ? "" : `, or as late as ${month(r.latest_day)}`}.`;
+  const big = r.big_customer;
+  $("big").textContent = big ? `Your biggest customers will notice first. For one who owns 2% of all ${thing()}, it could ${big.likely_day === 0 ? "already be slow" : `feel slow around ${month(big.likely_day)}`}.` : "";
+  $("peek").textContent = (good ? "Stays fast for 2 years" : r.likely_day === 0 ? "Already slow" : `Slow around ${month(r.likely_day)}`) + ". See why ↓";
+  const kind = $("page").value;
+  $("switch").hidden = $("sql").hidden = $("sql-hint").hidden = !data.fix;
+  $("advice").textContent = data.fix
+    ? `Add an index. Like the index of a book, it lets the database find what it needs without reading every page. In two years: ${time(at(data, 730))} without it, ${time(at(data.fix, 730))} with it.`
+    : data.likely_day === null && !data.big_customer ? "Nothing to do for now. Check again if your data starts growing faster."
+    : ADVICE[kind] || "An index alone is not enough here. Show fewer items at a time, or move old data to a separate table.";
+  if (data.fix?.big_customer) $("advice").textContent += " For your biggest customers, also show fewer items at a time.";
+  if (data.fix) $("sql").textContent = data.fix.index.replaceAll("records", table());
+  $("switch").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(fixed) === b.dataset.fix));
+  draw(); moment();
+}
+async function update() {
+  const mine = ++asked;
+  if (!words()) return;
+  const q = { page: $("page").value, rows: Math.round($("rows").value), growth: $("growth").value, now_ms: $("now").value, limit_ms: limit(), indexed: $("indexed").checked && !$("indexed-row").hidden };
+  history.replaceState(null, "", "#" + new URLSearchParams({ ...q, thing: thing() }));
+  $("result").setAttribute("aria-busy", "true");
+  try {
+    const response = await fetch("api/check?" + new URLSearchParams(q));
+    if (!response.ok) throw new Error(response.status);
+    const next = await response.json();
+    if (mine !== asked) return;
+    data = next; fixed = false; render();
+  } catch {
+    if (mine === asked) { $("answer").textContent = "The answer did not load."; $("range").textContent = "Check your connection, then change any answer to try again."; }
+  } finally { if (mine === asked) $("result").setAttribute("aria-busy", "false"); }
+}
+function fill(e) {
+  for (const k of ["thing", "rows", "growth", "page", "now"]) $(k).value = e[k];
+  $("indexed").checked = e.indexed;
+  (document.querySelector(`[name="limit"][value="${e.limit}"]`) || document.querySelector('[name="limit"]')).checked = true;
+}
+let wait; const soon = () => { words(); clearTimeout(wait); wait = setTimeout(update, 350); };
+$("form").addEventListener("input", e => { if (e.target.id === "thing") { words(); if (data) render(); } soon(); });
+$("form").addEventListener("submit", e => { e.preventDefault(); update(); });
+document.querySelectorAll("[data-example]").forEach(b => b.onclick = () => { fill(EXAMPLES[b.dataset.example]); $("time").value = 24; update(); });
+$("time").addEventListener("input", () => data && moment());
+$("open").onclick = () => data && openPage();
+$("switch").onclick = e => { if (e.target.dataset.fix) { fixed = e.target.dataset.fix === "true"; render(); } };
+let size; addEventListener("resize", () => { clearTimeout(size); size = setTimeout(() => data && draw(), 100); });
+function start() {
+  const saved = new URLSearchParams(location.hash.slice(1)), base = EXAMPLES.shop, number = (k, other) => +saved.get(k) || other;
+  fill(PAGES[saved.get("page")] ? { thing: (saved.get("thing") || base.thing).slice(0, 24), rows: number("rows", base.rows), growth: number("growth", base.growth), page: saved.get("page"), now: number("now_ms", base.now), limit: String(number("limit_ms", base.limit)), indexed: saved.get("indexed") === "true" } : base);
+  $("time").value = 24;
+  update();
+}
+addEventListener("hashchange", start); // a shared link opened while already here
+start();
+</script>
+</body>
+</html>
