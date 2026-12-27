@@ -1,0 +1,12 @@
+:root { --panel: #f5f7fa; --button: #2370cd; --good: #0a7a1c; --warn: #b42a2b; }
+@media (prefers-color-scheme: dark) { :root { --panel: #222426; --good: #4cc760; --warn: #f28383; } }
+main { max-width: 1120px; padding-top: 28px; }
+a { color: inherit; }
+.top { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 32px; color: var(--soft); }
+.top b { color: var(--ink); }
+button { font: inherit; font-weight: 600; min-height: 42px; padding: 0 16px; border-radius: 6px; border: 1px solid #8b8f94; background: none; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main { background: var(--button); border-color: var(--button); color: #fff; }
+button.main:hover { background: #1b64be; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+[hidden] { display: none !important; }

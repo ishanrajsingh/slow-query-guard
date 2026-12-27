@@ -95,8 +95,8 @@ def check(
     page: Page = "search",
     rows: Annotated[int, Query(ge=1_000, le=50_000_000)] = 1_000_000,
     growth: Annotated[float, Query(ge=1, le=20)] = 10,
-    now_ms: Annotated[float, Query(ge=0.1, le=60_000)] = 80,
-    limit_ms: Annotated[float, Query(ge=10, le=60_000)] = 300,
+    now_ms: Annotated[float, Query(ge=0.1, le=60_000)] = 250,
+    limit_ms: Annotated[float, Query(ge=10, le=60_000)] = 1000,
     indexed: bool = False,
 ) -> dict[str, Any]:
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
@@ -113,12 +113,17 @@ def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/", response_class=HTMLResponse)
-def home() -> HTMLResponse:
-    page = (Path(__file__).parent / "index.html").read_text()
-    page = page.replace("/*CHART_CSS*/", asset("chart.css"))
-    page = page.replace("/*CHART_JS*/", asset("chart.js"))
-    source = os.environ.get("SOURCE_URL") or "https://github.com/ishanrajsingh/slow-query-guard"
+def _page(name: str) -> HTMLResponse:
+    page = _read(name)
+    for mark, text in {
+        "/*CHART_CSS*/": asset("chart.css"),
+        "/*CHART_JS*/": asset("chart.js"),
+        "/*DEMO_CSS*/": _read("style.css"),
+        "/*DEMO_JS*/": _read("common.js"),
+        "SOURCE_URL": os.environ.get("SOURCE_URL")
+        or "https://github.com/ishanrajsingh/slow-query-guard",
+    }.items():
+        page = page.replace(mark, text)
     headers = {
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
@@ -126,4 +131,18 @@ def home() -> HTMLResponse:
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
     }
-    return HTMLResponse(page.replace("SOURCE_URL", source), headers=headers)
+    return HTMLResponse(page, headers=headers)
+
+
+def _read(name: str) -> str:
+    return (Path(__file__).parent / name).read_text()
+
+
+@app.get("/", response_class=HTMLResponse)
+def tour() -> HTMLResponse:
+    return _page("index.html")
+
+
+@app.get("/explore", response_class=HTMLResponse)
+def explore() -> HTMLResponse:
+    return _page("explore.html")

@@ -58,7 +58,7 @@ def test_the_biggest_customer_is_hit_first(client):
 
 
 def test_a_page_over_its_limit_is_slow_now(client):
-    assert ask(client, now_ms=500, limit_ms=300)["likely_day"] == 0
+    assert ask(client, now_ms=1500, limit_ms=1000)["likely_day"] == 0
 
 
 def test_largest_allowed_numbers_work(client):
@@ -73,7 +73,8 @@ def test_only_sensible_answers_are_accepted(client, bad):
     assert client.get(f"/api/check?{bad}").status_code == 422
 
 
-def test_page_is_complete_and_locked_down(client):
-    response = client.get("/")
-    assert not re.search(r"/\*CHART|SOURCE_URL", response.text)
+@pytest.mark.parametrize("path", ["/", "/explore"])
+def test_pages_are_complete_and_locked_down(client, path):
+    response = client.get(path)
+    assert not re.search(r"/\*(CHART|DEMO)|SOURCE_URL", response.text)
     assert "default-src 'none'" in response.headers["content-security-policy"]

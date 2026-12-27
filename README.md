@@ -10,10 +10,10 @@ A page can be fast on launch day and painful a year later, only because the data
 Guard forecasts that day from the statistics PostgreSQL already keeps. It never copies your rows.
 
 **[Try the live demo](https://slowguard-demo.mangosky-ab7211eb.centralindia.azurecontainerapps.io/)**:
-describe your app in plain words and feel how slow it will get. The first visit can take a few
-seconds while the site wakes up.
+a six-step tour that shows why apps get slow and how to stop it, then lets you try your own
+numbers. The first visit can take a few seconds while the site wakes up.
 
-![The demo: an online shop's search will feel slow around March 2028](docs/demo.jpg)
+![The demo: the same search with and without an index, two years from now](docs/demo.jpg)
 
 For each query it reports:
 

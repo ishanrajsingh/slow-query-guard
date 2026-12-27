@@ -3,258 +3,242 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>When will your app get slow? | Slow Query Guard</title>
-<meta name="description" content="Answer a few questions about your app and see the month it will start to feel slow, and how to prevent it.">
+<title>Why do apps get slow? | Slow Query Guard</title>
+<meta name="description" content="A two-minute tour: watch an app get slow as its data grows, and stop it before it happens.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 13C8 13 11 9 14 2' fill='none' stroke='%23257de0' stroke-width='2.5' stroke-linecap='round'/></svg>">
 <style>
 /*CHART_CSS*/
-:root { --panel: #f5f7fa; --button: #2370cd; --good: #0a7a1c; --warn: #b42a2b; }
-@media (prefers-color-scheme: dark) { :root { --panel: #222426; --good: #4cc760; --warn: #f28383; } }
-main { max-width: 1120px; padding-top: 28px; }
-a { color: inherit; }
-.top { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 32px; color: var(--soft); }
-.top b { color: var(--ink); }
-h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; letter-spacing: -.01em; margin-bottom: 10px; text-wrap: balance; }
-.lead { font-size: 17px; max-width: 60ch; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 24px; color: var(--soft); }
-.columns { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 40px; align-items: start; }
-form { background: var(--panel); border-radius: 12px; padding: 22px; display: grid; gap: 20px; }
-form label, legend { font-weight: 600; display: block; padding: 0; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.hint { color: var(--soft); font-size: 13px; margin-top: 4px; }
-.error { color: var(--warn); font-size: 13px; margin-top: 4px; }
-input[type="text"], input[type="number"], select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid #8b8f94; border-radius: 6px; width: 100%; min-height: 42px; padding: 0 10px; margin-top: 6px; }
-.unit { display: flex; align-items: center; gap: 8px; }
-.unit input { max-width: 130px; }
-.unit span { margin-top: 6px; }
-input[type="range"] { width: 100%; height: 28px; margin: 4px 0 0; accent-color: var(--button); }
-input[type="radio"], input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--button); }
-form .choice { display: flex; gap: 9px; align-items: center; min-height: 34px; font-weight: 400; cursor: pointer; }
-button { font: inherit; font-weight: 600; min-height: 42px; padding: 0 16px; border-radius: 6px; border: 1px solid #8b8f94; background: none; color: var(--ink); cursor: pointer; }
-button:hover { border-color: var(--ink); }
-button.main { background: var(--button); border-color: var(--button); color: #fff; }
-button.main:hover { background: #1b64be; }
-:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
-#result { transition: opacity .15s; }
-#result[aria-busy="true"] { opacity: .5; }
-#answer { font-size: clamp(24px, 3vw, 32px); font-weight: 650; line-height: 1.2; color: var(--ink); text-wrap: balance; margin-bottom: 8px; }
-#answer mark { background: none; color: var(--warn); }
-#answer.fine mark { color: var(--good); }
-section > section { margin-top: 36px; }
-h2 { font-size: 20px; margin: 0 0 4px; }
-.when { display: flex; justify-content: space-between; color: var(--soft); font-size: 13px; }
-.phone { border: 1px solid var(--line); border-radius: 10px; margin-top: 14px; overflow: hidden; }
-.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; background: var(--panel); }
-.bar p { color: var(--ink); }
-.list { padding: 6px 16px 12px; min-height: 172px; }
-.list div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.list div:last-child { border: 0; }
-.list span { min-width: 0; }
-.loading span { color: transparent; background: var(--line); border-radius: 4px; animation: pulse 1s infinite alternate; }
-@keyframes pulse { to { opacity: .45; } }
-.switch { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.switch button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: #fff; }
-pre { background: var(--panel); border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.about { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 40px; }
-#peek { display: none; }
-[hidden] { display: none !important; }
-@media (max-width: 860px) {
-  .columns { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  #peek { display: block; position: sticky; bottom: 8px; margin-top: 12px; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 12px 16px; font-weight: 600; text-decoration: none; }
+/*DEMO_CSS*/
+main { max-width: 820px; }
+.top { margin-bottom: 24px; }
+.steps { list-style: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 0 0 36px; padding: 0; }
+.steps button { width: 100%; min-height: 44px; padding: 8px 0 0; border: 0; border-top: 4px solid var(--line); border-radius: 0; text-align: left; font-size: 13px; font-weight: 500; line-height: 1.3; color: var(--soft); vertical-align: top; }
+.steps li { display: flex; align-items: flex-start; }
+.steps .done button { border-color: var(--series); }
+.steps [aria-current] { border-color: var(--series); color: var(--ink); font-weight: 650; }
+h1 { font-size: clamp(27px, 5vw, 40px); line-height: 1.12; letter-spacing: -.01em; margin-bottom: 12px; text-wrap: balance; }
+h1:focus { outline: none; }
+.lead { font-size: 18px; max-width: 58ch; color: var(--soft); }
+.stage { min-height: 330px; padding: 28px 0; }
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.apps button { padding: 20px; min-height: 132px; text-align: left; border-radius: 12px; background: var(--panel); border-color: transparent; font-size: 19px; }
+.apps button:hover, .apps [aria-pressed="true"] { border-color: var(--series); }
+.apps span { display: block; font-size: 15px; font-weight: 400; color: var(--soft); margin-top: 6px; }
+.growth { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; margin-top: 24px; }
+.growth dt { color: var(--soft); }
+.growth dd { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: 600; white-space: nowrap; }
+.growth i { display: block; height: 24px; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--series); transition: width .15s; flex: 0 1 auto; }
+label { font-weight: 600; display: block; }
+input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--button); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, 12px); gap: 3px; margin: 18px 0 10px; align-content: start; }
+.tiles i { height: 12px; border-radius: 2px; background: var(--line); }
+.tiles i.read { background: var(--series); }
+.note { font-size: 14px; }
+.verdict { font-size: 22px; font-weight: 650; color: var(--ink); line-height: 1.3; min-height: 1.3em; margin-top: 16px; }
+.reveal { margin-top: 16px; padding: 16px 18px; border-radius: 10px; background: var(--panel); color: var(--ink); }
+mark { background: none; color: var(--warn); font-weight: 650; }
+.race { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 20px; }
+.race h2 { font-size: 17px; margin: 0; }
+.race .tiles { grid-template-columns: repeat(auto-fill, 8px); gap: 2px; }
+.race .tiles i { height: 8px; }
+.race .verdict { margin-top: 6px; }
+.found { display: grid; gap: 12px; margin: 0 0 28px; padding: 0; list-style: none; }
+.found li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.found span { color: var(--soft); }
+.found code { overflow-wrap: anywhere; font-size: 14px; }
+details { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 14px; }
+summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+details li { margin: 6px 0; color: var(--soft); }
+nav { display: flex; justify-content: space-between; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+nav a, .cta a { display: inline-flex; align-items: center; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 24px; }
+.cta a.main { background: var(--button); color: #fff; text-decoration: none; font-weight: 600; min-height: 42px; padding: 0 16px; border-radius: 6px; }
+@media (max-width: 640px) {
+  .steps { gap: 4px; margin-bottom: 24px; }
+  .steps button { font-size: 0; min-height: 28px; }
+  #where { display: block !important; }
+  .apps { grid-template-columns: 1fr; }
+  .apps button { min-height: 0; padding: 16px; }
+  .race { grid-template-columns: 1fr; }
+  .stage { padding: 22px 0; min-height: 300px; }
+  .found li { grid-template-columns: 1fr; gap: 2px; }
 }
-@media (prefers-reduced-motion: reduce) { #result { transition: none; } .loading span { animation: none; } }
 </style>
 </head>
 <body>
 <main>
 <div class="top"><b>Slow Query Guard</b><a href="SOURCE_URL">Code on GitHub</a></div>
-<h1>Your app is fast today. When will it get slow?</h1>
-<p class="lead">Pages slow down as data piles up. Answer a few questions to see the month yours will start to feel slow, and how to prevent it.</p>
-<div class="examples">Start from an example:
-<button type="button" data-example="shop">Online shop</button>
-<button type="button" data-example="chat">Chat app</button>
-<button type="button" data-example="school">School portal</button>
+<ol class="steps" id="steps"></ol>
+<p id="where" style="display:none"></p>
+<h1 id="title" tabindex="-1"></h1>
+<p class="lead" id="lead"></p>
+<div class="stage" id="stage">
+<div data-step="1" class="apps" id="apps">
+<button type="button" data-app="shop">Online shop<span>1 million orders</span></button>
+<button type="button" data-app="chat">Chat app<span>5 million messages</span></button>
+<button type="button" data-app="school">School portal<span>500,000 attendance records</span></button>
 </div>
-<div class="columns">
-<form id="form" novalidate>
-<div><label for="thing">What does your app store?</label>
-<input id="thing" type="text" maxlength="24" autocomplete="off" spellcheck="false"></div>
-<div><label for="rows">How many <span data-thing></span> are there now?</label>
-<input id="rows" type="number" min="1000" max="50000000" step="any" inputmode="numeric">
-<p class="hint" id="rows-hint"></p></div>
-<div><label for="growth">How fast does that grow?</label>
-<input id="growth" type="range" min="1" max="20" step="1">
-<p class="hint" id="growth-hint"></p></div>
-<div><label for="page">Which page worries you?</label>
-<select id="page">
-<option value="search"></option>
-<option value="owner"></option><option value="newest"></option><option value="week"></option><option value="total"></option><option value="open"></option>
-</select></div>
-<div><label for="now">How long does it take to load now?</label>
-<div class="unit"><input id="now" type="number" min="1" max="60000" step="any" inputmode="decimal"><span>milliseconds</span></div>
-<p class="hint" id="now-hint">1,000 milliseconds is 1 second. Not sure? Keep this guess.</p></div>
-<fieldset><legend>When would you call it slow?</legend>
-<label class="choice"><input type="radio" name="limit" value="300">After 0.3 seconds</label>
-<label class="choice"><input type="radio" name="limit" value="1000">After 1 second</label>
-<label class="choice"><input type="radio" name="limit" value="3000">After 3 seconds</label></fieldset>
-<div id="indexed-row"><label class="choice"><input id="indexed" type="checkbox">It already has a database index</label>
-<p class="hint">Leave this off if you are not sure.</p></div>
-<a id="peek" href="#result"></a>
-</form>
-<section id="result" aria-busy="true">
-<p id="answer" role="status">Working it out…</p>
-<p id="range"></p>
-<p id="big"></p>
-<section>
-<h2>See how it will feel</h2>
-<p>Move forward in time, then open the page.</p>
-<input id="time" type="range" min="0" max="24" step="1" aria-label="Months from now">
-<div class="when"><span>Today</span><span>1 year</span><span>2 years</span></div>
-<div class="phone"><div class="bar"><p id="moment"></p><button type="button" class="main" id="open">Open the page</button></div>
-<div class="list" id="list"></div></div>
-</section>
-<section id="fix">
-<h2>How to prevent it</h2>
-<p id="advice"></p>
-<div class="switch" id="switch" role="group" aria-label="Compare"><button type="button" data-fix="false">Without the fix</button><button type="button" data-fix="true">With the fix</button></div>
-<pre id="sql"></pre>
-<p class="hint" id="sql-hint">For your developer. Table and column names will differ in your database.</p>
-</section>
-<section>
-<h2>Loading time over the next two years</h2>
-<p>The line is the likely time. The shaded area is how far off it could be.</p>
+<div data-step="2">
+<label for="growth" id="growth-label"></label>
+<input id="growth" type="range" min="4" max="20" step="1">
+<dl class="growth" id="bars"></dl>
+</div>
+<div data-step="3"><button type="button" class="main" data-run="today"></button><div class="tiles" id="tiles-today"></div><p class="note"></p><p class="verdict" id="verdict-today" role="status"></p></div>
+<div data-step="4"><button type="button" class="main" data-run="later"></button><div class="tiles" id="tiles-later"></div><p class="note"></p><p class="verdict" id="verdict-later" role="status"></p><p class="reveal" id="reveal" hidden></p></div>
+<div data-step="5"><button type="button" class="main" data-run="race">Start the race</button>
+<div class="race">
+<div><h2>Without an index</h2><div class="tiles" id="tiles-slow"></div><p class="verdict" id="verdict-slow" role="status"></p></div>
+<div><h2>With an index</h2><div class="tiles" id="tiles-fast"></div><p class="verdict" id="verdict-fast" role="status"></p></div>
+</div></div>
+<div data-step="6">
+<ul class="found" id="found"></ul>
+<h2 style="font-size:18px;margin:0">Loading time if nobody fixes it</h2>
 <div id="chart"></div>
-</section>
-</section>
+<div class="cta"><a class="main" id="own" href="explore">Try your own numbers</a><a href="SOURCE_URL#use-it-on-your-database">Use it on a real database</a></div>
+<details><summary>For engineers: how it works</summary>
+<ul>
+<li>It reads PostgreSQL’s planner statistics, not the rows, and works out how fast each table grows.</li>
+<li>It ages those statistics to a future date and loads them into an empty PostgreSQL 18 whose files are stretched to full size without using disk space.</li>
+<li>The real planner then plans the query as if the data were there. Its cost is turned into time using today’s measured time.</li>
+<li>It searches for the day the limit is crossed, then tries indexes on that future database.</li>
+<li>In tests on made-up data grown up to 64 times, it caught 21 of 22 slowdowns with 1 false alarm. It runs as a GitHub check, so a pull request fails before a slow query ships.</li>
+</ul></details>
 </div>
-<div class="about">
-<div><h2>Where the answer comes from</h2><p>Your numbers describe a typical table. A real PostgreSQL database then plans your page as if two more years of data were already there. Nothing you type is saved.</p></div>
-<div><h2>How far to trust it</h2><p>It is an estimate. In our tests on made-up data, the tool caught 21 of 22 slowdowns with 1 false alarm. It covers growing data, not extra visitors or a slow network.</p></div>
-<div><h2>Check your real app</h2><p>The full tool reads your own database’s statistics, never its rows, and warns you on GitHub before a slow change goes live. <a href="SOURCE_URL#use-it-on-your-database">See how to set it up</a>.</p></div>
 </div>
+<nav><button type="button" id="back">Back</button><button type="button" class="main" id="next">Next</button></nav>
 </main>
 <script>
 /*CHART_JS*/
-const $ = id => document.getElementById(id);
-const DAYS = 365 / 12;
-const EXAMPLES = {
-  shop: { thing: "orders", rows: 1000000, growth: 10, page: "search", now: 80, limit: "300", indexed: false },
-  chat: { thing: "messages", rows: 5000000, growth: 15, page: "owner", now: 250, limit: "1000", indexed: false },
-  school: { thing: "students", rows: 200000, growth: 3, page: "total", now: 40, limit: "300", indexed: false },
+/*DEMO_JS*/
+const STEPS = ["Pick an app", "Watch it grow", "Open it today", "Open it later", "Fix it", "The result"];
+const APPS = {
+  shop: { ...EXAMPLES.shop, name: "shop", one: "order", who: "A customer looks for one order", button: "Find the order" },
+  chat: { ...EXAMPLES.chat, name: "chat app", one: "message", who: "Someone searches for one message", button: "Find the message" },
+  school: { ...EXAMPLES.school, name: "school", one: "record", who: "A teacher looks up one attendance record", button: "Find the record" },
 };
-const PAGES = { search: t => `Searching ${t} by name or number`, owner: t => `One customer’s ${t}`, newest: t => `The newest ${t}`, week: t => `This week’s ${t}, added up`, total: t => `All ${t}, added up`, open: t => `Opening one item from ${t}` };
-const ADVICE = {
-  total: "An index does not help here, because the page reads everything. Keep a running total and update it as data arrives, instead of adding it all up each time.",
-};
-let data = null, fixed = false, asked = 0, loading = 0, mark = null;
+const LATER = 730, TILES = 400;
+let app = "shop", step = 1, growth = APPS.shop.growth, data = null, asked = 0, run = 0, ready = Promise.resolve();
 
-const thing = () => $("thing").value.trim() || "records";
-const table = () => thing().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "records";
-const limit = () => document.querySelector('[name="limit"]:checked').value;
-const count = n => n >= 1e9 ? Number((n / 1e9).toPrecision(2)) + " billion" : n >= 1e6 ? Number((n / 1e6).toPrecision(2)) + " million" : Number(n.toPrecision(2)).toLocaleString("en");
-const time = v => v < 1 ? "under 1 millisecond" : v < 100 ? Number(v.toPrecision(2)) + " milliseconds" : Number((v / 1000).toPrecision(2)) + (v >= 950 && v < 1050 ? " second" : " seconds");
-const about = v => v < 1 ? time(v) : "about " + time(v);
+const a = () => APPS[app];
+const rowsAt = day => a().rows * (1 + growth / 100) ** (day / DAYS);
+const tilesAt = day => Math.max(1, Math.round(TILES * rowsAt(day) / rowsAt(LATER)));
 const month = d => dayText(data.taken_at, d, { month: "long", year: "numeric" });
-const away = d => d < 45 ? "a few weeks" : Math.round(d / DAYS) + " months";
-const now = () => fixed && data.fix ? data.fix : data;
-const at = (r, day) => { const i = Math.max(1, r.points.findIndex(p => p[0] >= day)), a = r.points[i - 1], b = r.points[i]; return a[1] + (b[1] - a[1]) * (day - a[0]) / (b[0] - a[0]); };
-const day = () => Math.min(730, $("time").value * DAYS);
+const stay = matchMedia("(prefers-reduced-motion: reduce)");
+const box = n => document.querySelector(`[data-step="${n}"]`);
 
-function words() {
-  document.querySelectorAll("[data-thing]").forEach(n => n.textContent = thing());
-  for (const o of $("page").options) o.textContent = PAGES[o.value](thing());
-  const g = +$("growth").value;
-  $("growth-hint").textContent = `${g}% more each month. That doubles in about ${Math.round(Math.log(2) / Math.log(1 + g / 100))} months.`;
-  const rows = $("rows"), ok = rows.value !== "" && rows.checkValidity();
-  $("rows-hint").textContent = ok ? (rows.value >= 1e6 ? "That is " + count(+rows.value) + "." : "") : "Enter a number from 1,000 to 50,000,000.";
-  $("rows-hint").className = ok ? "hint" : "error"; rows.setAttribute("aria-invalid", !ok);
-  const speed = $("now"), fine = speed.value !== "" && speed.checkValidity();
-  $("now-hint").textContent = fine ? "1,000 milliseconds is 1 second. Not sure? Keep this guess." : "Enter a time from 1 to 60,000 milliseconds.";
-  $("now-hint").className = fine ? "hint" : "error"; speed.setAttribute("aria-invalid", !fine);
-  $("indexed-row").hidden = ["total", "open"].includes($("page").value);
-  return ok && fine;
+function make(tag, text, parent) { const n = document.createElement(tag); if (text) n.textContent = text; parent?.append(n); return n; }
+function load() {
+  const mine = ++asked; data = null;
+  const q = { page: a().page, rows: a().rows, growth, now_ms: a().now, limit_ms: a().limit };
+  ready = fetch("api/check?" + new URLSearchParams(q)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(r => { if (mine === asked) { data = r; if (step > 3) paint(); } });
+  ready.catch(() => {});
 }
-function rowsOf(node, names) {
-  node.replaceChildren(...names.map(([a, b]) => { const d = document.createElement("div"); for (const t of [a, b]) { const s = document.createElement("span"); s.textContent = t; d.append(s); } return d; }));
+function tiles(node, n) { node.replaceChildren(...Array.from({ length: n }, () => document.createElement("i"))); }
+/* Colour the squares over the real loading time. An index goes straight to one square. */
+function read(node, ms, indexed, mine) {
+  const cells = [...node.children], shown = Math.min(ms, 8000);
+  cells.forEach(c => c.classList.remove("read"));
+  if (indexed) { cells[Math.floor(cells.length * .6)].classList.add("read"); return new Promise(done => setTimeout(done, shown)); }
+  return new Promise(done => {
+    const begun = performance.now(); let lit = 0;
+    const tick = t => {
+      if (mine !== run) return;
+      const part = Math.min(1, Math.max(0, t - begun) / shown);
+      if (!stay.matches || part === 1) while (lit < Math.floor(part * cells.length)) cells[lit++].classList.add("read");
+      part < 1 ? requestAnimationFrame(tick) : done(true);
+    };
+    requestAnimationFrame(tick);
+  });
 }
-function moment() {
-  loading++; $("open").disabled = false; $("list").classList.remove("loading");
-  const months = +$("time").value, v = at(now(), day()), n = +$("rows").value * (1 + $("growth").value / 100) ** (day() / DAYS);
-  $("moment").textContent = `${months ? month(day()) : "Today"}: ${count(n)} ${thing()}, loads in ${time(v)}`;
-  $("time").setAttribute("aria-valuetext", $("moment").textContent);
-  rowsOf($("list"), [["Press “Open the page” to try it", ""]]);
-  mark?.(data.points.reduce((m, p, i) => Math.abs(p[0] - day()) < Math.abs(data.points[m][0] - day()) ? i : m, 0));
-}
-async function openPage() {
-  const mine = ++loading, v = at(now(), day()), wait = Math.min(v, 8000);
-  const items = [["Item one", "Ready"], ["Item two", "Ready"], ["Item three", "Ready"]];
-  rowsOf($("list"), items); $("list").classList.add("loading"); $("open").disabled = true;
-  await new Promise(done => setTimeout(done, wait));
-  if (mine !== loading) return;
-  $("list").classList.remove("loading"); $("open").disabled = false;
-  rowsOf($("list"), [[`Loaded in ${time(v)}`, v > data.limit_ms ? "Too slow" : "Fast enough"], ...items.slice(0, 2).map((_, i) => [`${thing()[0].toUpperCase() + thing().slice(1)} result ${i + 1}`, "Ready"])]);
-}
-function draw() { mark = drawChart($("chart"), { ...now(), limit_ms: data.limit_ms, query: "Loading time" }, data.taken_at, 260); }
-function render() {
-  const r = now(), answer = $("answer"), good = r.likely_day === null, mark = document.createElement("mark");
-  answer.className = good ? "fine" : "";
-  mark.textContent = good ? "stay fast for at least 2 years" : r.likely_day === 0 ? "already slow" : month(r.likely_day);
-  answer.replaceChildren(good ? (fixed ? "With the fix, this page should " : "This page should ") : r.likely_day === 0 ? "This page is " : fixed ? "Even with the fix, it will feel slow around " : "This page will start to feel slow around ", mark, ".");
-  $("range").textContent = good
-    ? (r.earliest_day === null ? `In two years it should load in ${about(at(r, 730))}.` : `If things go worse than expected, it could feel slow from ${month(r.earliest_day)}.`)
-    : r.likely_day === 0 ? `It takes ${time(r.today_ms)} now, over your limit of ${time(data.limit_ms)}.`
-    : `That is about ${away(r.likely_day)} away. It could be as early as ${month(r.earliest_day)}${r.latest_day === null ? "" : `, or as late as ${month(r.latest_day)}`}.`;
-  const big = r.big_customer;
-  $("big").textContent = big ? `Your biggest customers will notice first. For one who owns 2% of all ${thing()}, it could ${big.likely_day === 0 ? "already be slow" : `feel slow around ${month(big.likely_day)}`}.` : "";
-  $("peek").textContent = (good ? "Stays fast for 2 years" : r.likely_day === 0 ? "Already slow" : `Slow around ${month(r.likely_day)}`) + ". See why ↓";
-  const kind = $("page").value;
-  $("switch").hidden = $("sql").hidden = $("sql-hint").hidden = !data.fix;
-  $("advice").textContent = data.fix
-    ? `Add an index. Like the index of a book, it lets the database find what it needs without reading every page. In two years: ${time(at(data, 730))} without it, ${time(at(data.fix, 730))} with it.`
-    : data.likely_day === null && !data.big_customer ? "Nothing to do for now. Check again if your data starts growing faster."
-    : ADVICE[kind] || "An index alone is not enough here. Show fewer items at a time, or move old data to a separate table.";
-  if (data.fix?.big_customer) $("advice").textContent += " For your biggest customers, also show fewer items at a time.";
-  if (data.fix) $("sql").textContent = data.fix.index.replaceAll("records", table());
-  $("switch").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(fixed) === b.dataset.fix));
-  draw(); moment();
-}
-async function update() {
-  const mine = ++asked;
-  if (!words()) return;
-  const q = { page: $("page").value, rows: Math.round($("rows").value), growth: $("growth").value, now_ms: $("now").value, limit_ms: limit(), indexed: $("indexed").checked && !$("indexed-row").hidden };
-  history.replaceState(null, "", "#" + new URLSearchParams({ ...q, thing: thing() }));
-  $("result").setAttribute("aria-busy", "true");
+function speed(ms) { return ms >= 8000 ? ` (shown faster than the real ${time(ms)})` : ""; }
+async function play(kind) {
+  const button = document.querySelector(`[data-run="${kind}"]`), mine = ++run;
+  const says = kind === "race" ? ["verdict-slow", "verdict-fast"] : ["verdict-" + kind];
+  button.disabled = true; says.forEach(id => $(id).textContent = "Searching…");
+  if (kind === "later") $("reveal").hidden = true;
   try {
-    const response = await fetch("api/check?" + new URLSearchParams(q));
-    if (!response.ok) throw new Error(response.status);
-    const next = await response.json();
-    if (mine !== asked) return;
-    data = next; fixed = false; render();
-  } catch {
-    if (mine === asked) { $("answer").textContent = "The answer did not load."; $("range").textContent = "Check your connection, then change any answer to try again."; }
-  } finally { if (mine === asked) $("result").setAttribute("aria-busy", "false"); }
+    if (kind === "today") { await read($("tiles-today"), a().now, false, mine); if (mine === run) $("verdict-today").textContent = `Found in ${time(a().now)}. Nobody notices.`; }
+    else {
+      await ready; if (mine !== run) return;
+      const slow = at(data, LATER), late = slow > data.limit_ms;
+      if (kind === "later") {
+        await read($("tiles-later"), slow, false, mine); if (mine !== run) return;
+        $("verdict-later").textContent = `Found in ${time(slow)}. ${late ? "Now people notice." : "Still fine."}${speed(slow)}`;
+        $("reveal").hidden = false;
+      } else {
+        await Promise.all([
+          read($("tiles-slow"), slow, false, mine).then(() => { if (mine === run) $("verdict-slow").textContent = `${time(slow)}${speed(slow)}`; }),
+          read($("tiles-fast"), at(data.fix, LATER), true, mine).then(() => { if (mine === run) $("verdict-fast").textContent = time(at(data.fix, LATER)); }),
+        ]);
+      }
+    }
+  } catch { if (mine === run) $(says[0]).textContent = "The answer did not load. Check your connection and try again."; }
+  if (mine === run) { button.disabled = false; button.textContent = "Run it again"; }
 }
-function fill(e) {
-  for (const k of ["thing", "rows", "growth", "page", "now"]) $(k).value = e[k];
-  $("indexed").checked = e.indexed;
-  (document.querySelector(`[name="limit"][value="${e.limit}"]`) || document.querySelector('[name="limit"]')).checked = true;
+function bars() {
+  $("growth-label").textContent = `Grows ${growth}% every month`;
+  $("bars").replaceChildren(...[["Today", 0], ["In 1 year", 365], ["In 2 years", LATER]].flatMap(([when, day]) => {
+    const dd = document.createElement("dd"), bar = make("i", "", dd); bar.style.width = `calc((100% - 110px) * ${rowsAt(day) / rowsAt(LATER)})`;
+    make("span", count(rowsAt(day)), dd); return [make("dt", when), dd];
+  }));
 }
-let wait; const soon = () => { words(); clearTimeout(wait); wait = setTimeout(update, 350); };
-$("form").addEventListener("input", e => { if (e.target.id === "thing") { words(); if (data) render(); } soon(); });
-$("form").addEventListener("submit", e => { e.preventDefault(); update(); });
-document.querySelectorAll("[data-example]").forEach(b => b.onclick = () => { fill(EXAMPLES[b.dataset.example]); $("time").value = 24; update(); });
-$("time").addEventListener("input", () => data && moment());
-$("open").onclick = () => data && openPage();
-$("switch").onclick = e => { if (e.target.dataset.fix) { fixed = e.target.dataset.fix === "true"; render(); } };
-let size; addEventListener("resize", () => { clearTimeout(size); size = setTimeout(() => data && draw(), 100); });
-function start() {
-  const saved = new URLSearchParams(location.hash.slice(1)), base = EXAMPLES.shop, number = (k, other) => +saved.get(k) || other;
-  fill(PAGES[saved.get("page")] ? { thing: (saved.get("thing") || base.thing).slice(0, 24), rows: number("rows", base.rows), growth: number("growth", base.growth), page: saved.get("page"), now: number("now_ms", base.now), limit: String(number("limit_ms", base.limit)), indexed: saved.get("indexed") === "true" } : base);
-  $("time").value = 24;
-  update();
+function text() {
+  const t = a().thing, one = a().one, safe = data && data.likely_day === null;
+  return [null,
+    ["Why do apps get slow?", "An app can be fast today and slow in a year, even if nobody changes the code. See it happen, then stop it. Pick an app:"],
+    [`More ${t} arrive every day`, `This ${a().name} has ${count(a().rows)} ${t} today. Move the slider to choose how fast that grows.`],
+    ["Open the page today", `${a().who}. The database does not know where it is, so it checks all ${count(a().rows)}, one after another.`],
+    ["Now open it two years later", `Same page, same code. But now there are ${count(rowsAt(LATER))} ${t} to check.`],
+    [safe ? "Make it even faster" : "Fix it before that day", `An index works like the one at the back of a book. It says where to look, so the database can skip everything else. Same ${one}, same ${count(rowsAt(LATER))} ${t}:`],
+    [safe ? "This page stays fast enough" : "You just stopped a slow page", "Slow Query Guard does this for real apps. It tells developers if a page will get slow, when, and how to fix it, before users feel anything."],
+  ][step];
 }
-addEventListener("hashchange", start); // a shared link opened while already here
-start();
+function paint() {
+  const unit = `Each square is about ${count(rowsAt(LATER) / TILES)} ${a().thing}. Blue means checked.`;
+  $("title").textContent = text()[0]; $("lead").textContent = text()[1];
+  if (step === 1) document.querySelectorAll("[data-app]").forEach(b => b.setAttribute("aria-pressed", b.dataset.app === app));
+  if (step === 2) { $("growth").value = growth; bars(); }
+  if (step === 3) { tiles($("tiles-today"), tilesAt(0)); box(3).querySelector(".note").textContent = unit; }
+  if (step === 4 && !run) tiles($("tiles-later"), TILES);
+  if (step === 4) {
+    box(4).querySelector(".note").textContent = unit;
+    if (data) {
+      const slow = data.likely_day !== null, bold = document.createElement(slow ? "mark" : "b");
+      bold.textContent = slow ? (data.likely_day === 0 ? "today" : `around ${month(data.likely_day)}`) : "stays under 1 second";
+      $("reveal").replaceChildren(slow ? "The page passes 1 second " : "This page ", bold, slow ? ". Slow Query Guard can tell you that date today, before anyone feels it." : " for the next two years. Go back to step 2 and raise the growth to see it get slow.");
+    }
+  }
+  if (step === 5 && !run) { tiles($("tiles-slow"), TILES); tiles($("tiles-fast"), TILES); }
+  if (step === 6) {
+    if (!data) { $("found").replaceChildren(make("li", "Working it out…")); return; }
+    const facts = [["Slow from", data.likely_day === null ? "Not within two years" : month(data.likely_day)], ["Why", `The page checks all the ${a().thing}, and more arrive each day`], ["In two years", `${time(at(data, LATER))} without the fix, ${time(at(data.fix, LATER))} with it`], ["The fix", data.fix.index.replaceAll("records", a().thing.replaceAll(" ", "_"))]];
+    $("found").replaceChildren(...facts.map(([k, v]) => { const li = document.createElement("li"); make("span", k, li); make(k === "The fix" ? "code" : "b", v, li); return li; }));
+    drawChart($("chart"), { ...data, query: "Loading time" }, data.taken_at, 240);
+    $("own").href = "explore#" + new URLSearchParams({ page: a().page, rows: a().rows, growth, now_ms: a().now, limit_ms: a().limit, indexed: false, thing: a().thing });
+  }
+}
+function show(focus) {
+  run = 0; asked || load();
+  document.querySelectorAll("[data-step]").forEach(n => n.hidden = +n.dataset.step !== step);
+  [...$("steps").children].forEach((li, i) => { li.className = i + 1 < step ? "done" : ""; const b = li.firstChild; i + 1 === step ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"); });
+  $("where").textContent = `Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`;
+  document.querySelectorAll("[data-run]").forEach(b => { b.disabled = false; b.textContent = b.dataset.run === "race" ? "Start the race" : a().button; });
+  document.querySelectorAll('[id^="verdict"]').forEach(v => v.textContent = ""); $("reveal").hidden = true;
+  $("back").hidden = step === 1; $("next").textContent = step === 6 ? "Start again" : "Next"; $("next").hidden = step === 1;
+  paint(); scrollTo(0, 0); if (focus) $("title").focus({ preventScroll: true });
+}
+function go(n, focus = true) { step = n; const hash = `#${app}/${n}`; if (location.hash !== hash) history.pushState(null, "", hash); show(focus); }
+function follow() { const [name, n] = location.hash.slice(1).split("/"); if (APPS[name] && name !== app) { app = name; growth = a().growth; load(); } step = Math.min(6, Math.max(1, +n || 1)); show(false); }
+
+STEPS.forEach((name, i) => { const li = make("li", "", $("steps")), b = make("button", name, li); b.type = "button"; b.setAttribute("aria-label", `Step ${i + 1}: ${name}`); b.onclick = () => go(i + 1); });
+$("apps").onclick = e => { const b = e.target.closest("[data-app]"); if (b) { if (b.dataset.app !== app) { app = b.dataset.app; growth = a().growth; load(); } go(2); } };
+let wait; $("growth").addEventListener("input", e => { growth = +e.target.value; bars(); data = null; clearTimeout(wait); ready = new Promise((ok, no) => { wait = setTimeout(() => { load(); ready.then(ok, no); }, 250); }); });
+document.querySelectorAll("[data-run]").forEach(b => b.onclick = () => play(b.dataset.run));
+$("back").onclick = () => go(step - 1); $("next").onclick = () => go(step === 6 ? 1 : step + 1);
+addEventListener("popstate", follow);
+let size; addEventListener("resize", () => { clearTimeout(size); size = setTimeout(() => step === 6 && paint(), 100); });
+follow();
 </script>
 </body>
 </html>
