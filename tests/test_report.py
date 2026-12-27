@@ -1,15 +1,11 @@
 import json
 import re
 
-import pytest
-
-from slowguard.forecast import DEFAULT_RATES, Result, access, estimate, learn_rates
+from slowguard.forecast import Result
 from slowguard.report import html, markdown
 from slowguard.snapshot import Column, scrub
 
 TAKEN = "2026-01-01T00:00:00+00:00"
-FULL = {"Node Type": "Seq Scan", "Relation Name": "t", "Total Cost": 1000.0}
-INDEX = {"Node Type": "Index Scan", "Relation Name": "t", "Total Cost": 100.0}
 
 
 def result(**changes):
@@ -19,30 +15,6 @@ def result(**changes):
         fix_lasts_days=730, points=[(0, 5, 5, 5), (730, 90, 70, 120)],
     )  # fmt: skip
     return Result(**(base | changes))
-
-
-def test_same_access_uses_the_querys_own_speed():
-    guess = estimate(10, FULL, FULL | {"Total Cost": 4000.0}, DEFAULT_RATES)
-    assert guess.ms == pytest.approx(40)
-    assert guess.low < 40 < guess.high
-
-
-def test_no_growth_has_no_uncertainty():
-    guess = estimate(10, FULL, FULL, DEFAULT_RATES)
-    assert guess.low == pytest.approx(guess.high)
-
-
-def test_switching_to_a_full_scan_uses_full_scan_speed():
-    rates = learn_rates([(3.0, FULL), (0.01, INDEX)])
-    guess = estimate(0.01, INDEX, FULL, rates)
-    assert guess.ms == pytest.approx(3)
-    assert guess.high > 9
-
-
-def test_access_looks_at_the_most_expensive_read():
-    assert (
-        access({"Node Type": "Hash Join", "Total Cost": 1200.0, "Plans": [INDEX, FULL]}) == "full"
-    )
 
 
 def test_markdown_names_the_date_customer_and_fix():

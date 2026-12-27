@@ -9,5 +9,5 @@ const at = (r, day) => { const i = Math.max(1, r.points.findIndex(p => p[0] >= d
 const EXAMPLES = {
   shop: { thing: "orders", rows: 1000000, growth: 10, page: "search", now: 250, limit: "1000", indexed: false },
   chat: { thing: "messages", rows: 5000000, growth: 12, page: "search", now: 400, limit: "1000", indexed: false },
-  school: { thing: "attendance records", rows: 500000, growth: 8, page: "search", now: 200, limit: "1000", indexed: false },
+  school: { thing: "attendance records", rows: 500000, growth: 9, page: "search", now: 200, limit: "1000", indexed: false },
 };

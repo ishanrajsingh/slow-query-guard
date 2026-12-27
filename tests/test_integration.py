@@ -9,8 +9,9 @@ from slowguard.cli import main
 from slowguard.forecast import Forecaster
 from slowguard.growth import rebase
 from slowguard.queries import load
-from slowguard.sandbox import Sandbox, SandboxError, ensure_disposable
+from slowguard.sandbox import SCALE, Sandbox, SandboxError, ensure_disposable
 from slowguard.snapshot import Snapshot, take
+from slowguard.timing import UNITS
 
 pytestmark = pytest.mark.integration
 SHOP = Path(__file__).parents[1] / "examples" / "shop"
@@ -39,8 +40,8 @@ def test_planner_believes_the_pretend_size(server):
         plan = sandbox.plan("SELECT * FROM items", {})
         size = sandbox.conn.execute("SELECT pg_relation_size('items')").fetchone()
     assert size == (300_000 * 8192,)
-    assert plan["Plan Rows"] == pytest.approx(snapshot.table("items").rows, rel=0.01)
-    assert plan["Total Cost"] > 300_000
+    assert plan.tree["Plan Rows"] == pytest.approx(snapshot.table("items").rows, rel=0.01)
+    assert plan.amounts["seq_page_cost"] == pytest.approx(300_000)
 
 
 def test_sandbox_cleans_up_even_after_an_error(server):
@@ -119,3 +120,33 @@ def test_an_old_snapshot_gives_the_same_forecast(server):
         with Sandbox(server, schema) as sandbox:
             days.append(Forecaster(sandbox, snapshot).run(query)[0].likely_day)
     assert days[0] == pytest.approx(days[1], abs=3)
+
+
+def test_work_adds_up_to_the_planners_cost(server):
+    query = "SELECT o.id FROM orders o JOIN items i ON i.order_id = o.id WHERE o.total > 100"
+    with Sandbox(server, (SHOP / "schema.sql").read_text()) as sandbox:
+        sandbox.load(Snapshot.load(SHOP / "snapshot.json"))
+        plan = sandbox.plan(query, {})
+        price = {"random_page_cost": 1.1}  # a price the server's owner changed
+        snapshot = Snapshot.load(SHOP / "snapshot.json")
+        snapshot.settings |= {k: str(v) for k, v in price.items()}
+        sandbox.load(snapshot)
+        repriced = sandbox.plan(query, {})
+    for found, prices in ((plan, UNITS), (repriced, UNITS | price)):
+        total = sum(prices[kind] * amount for kind, amount in found.amounts.items())
+        assert total * SCALE == pytest.approx(found.tree["Total Cost"], rel=0.001)
+
+
+def test_quick_search_agrees_with_planning_many_days(server, monkeypatch):
+    queries = load(SHOP / "queries")
+    found = []
+    for fine, close in ((46, 0.02), (12, -1.0)):
+        monkeypatch.setattr("slowguard.forecast._FINE_DAYS", fine)
+        monkeypatch.setattr("slowguard.forecast._CLOSE", close)
+        with Sandbox(server, (SHOP / "schema.sql").read_text()) as sandbox:
+            snapshot = Snapshot.load(SHOP / "snapshot.json")
+            found.append(Forecaster(sandbox, snapshot, suggest=False).run(queries))
+    for quick, slow in zip(*found, strict=True):
+        for name in ("earliest_day", "likely_day", "latest_day"):
+            a, b = getattr(quick, name), getattr(slow, name)
+            assert a == b or abs(a - b) <= 5, (quick.query, name, a, b)

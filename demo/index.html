@@ -99,9 +99,9 @@ nav a, .cta a { display: inline-flex; align-items: center; }
 <ul>
 <li>It reads PostgreSQL’s planner statistics, not the rows, and works out how fast each table grows.</li>
 <li>It ages those statistics to a future date and loads them into an empty PostgreSQL 18 whose files are stretched to full size without using disk space.</li>
-<li>The real planner then plans the query as if the data were there. Its cost is turned into time using today’s measured time.</li>
+<li>The real planner then plans the query as if the data were there. The pages, rows and index entries it expects to handle are turned into time, corrected with today’s measured time.</li>
 <li>It searches for the day the limit is crossed, then tries indexes on that future database.</li>
-<li>In tests on made-up data grown up to 64 times, it caught 21 of 22 slowdowns with 1 false alarm. It runs as a GitHub check, so a pull request fails before a slow query ships.</li>
+<li>In tests on made-up data grown up to 64 times, it caught 36 of 40 slowdowns with 3 false alarms. It runs as a GitHub check, so a pull request fails before a slow query ships.</li>
 </ul></details>
 </div>
 </div>

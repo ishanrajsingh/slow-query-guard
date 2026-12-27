@@ -10,12 +10,15 @@ import psycopg
 from psycopg import sql
 
 from slowguard.snapshot import Snapshot, Table
+from slowguard.timing import UNITS, Plan, Tree, walk
 
 _PAGE = 8192
 _SEGMENT_PAGES = 131072  # PostgreSQL splits files at 1 GB
 _INDEX_ENTRY_BYTES = 16  # item pointer, tuple header and alignment
 _INDEX_FILL = 0.9
-Cursor = psycopg.Cursor[tuple[Any, ...]]
+# Prices are raised together to keep digits that EXPLAIN would round off.
+SCALE = 1e7
+_NUDGE = 1e-4
 _PATH = re.compile(r"base/\d+/\d+")
 
 
@@ -37,7 +40,10 @@ class Sandbox:
             line for line in schema_sql.splitlines() if not line.startswith("\\")
         )
         self.name = f"slowguard_{uuid.uuid4().hex[:12]}"
-        self._sizes: dict[str, int] = {}
+        self._files: dict[str, tuple[str, str, list[str]]] = {}  # name: path, table, columns
+        self._sizes: dict[str, int] = {}  # path: pages
+        self._settings: dict[str, str] = {}
+        self._columns: dict[tuple[str, str], tuple[Any, ...]] = {}  # already loaded
 
     def __enter__(self) -> "Sandbox":
         with psycopg.connect(self._server, autocommit=True) as admin:
@@ -57,6 +63,7 @@ class Sandbox:
             self.conn = self._connect()
             self.conn.execute("SET DateStyle = 'ISO'")
             self.conn.execute("SET TimeZone = 'UTC'")
+            self._find_files()
         except BaseException:
             self._drop()
             raise
@@ -80,22 +87,35 @@ class Sandbox:
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(self.name))
             )
 
+    def _find_files(self) -> None:
+        """Look up the tables and indexes, and the file each is stored in."""
+        rows = self.conn.execute(
+            "SELECT c.relname, pg_relation_filepath(c.oid), coalesce(t.relname, c.relname),"
+            " array(SELECT a.attname::text FROM pg_attribute a"
+            "  WHERE a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey::int2[]))"
+            " FROM pg_class c LEFT JOIN pg_index i ON i.indexrelid = c.oid"
+            " LEFT JOIN pg_class t ON t.oid = i.indrelid"
+            " WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'i', 'm')"
+        ).fetchall()
+        self._files = {name: (path, table, columns) for name, path, table, columns in rows}
+
     def load(self, snapshot: Snapshot) -> None:
-        for name, value in snapshot.settings.items():
-            self.conn.execute("SELECT set_config(%s, %s, false)", (name, value))
+        """Make the planner believe the database looks like `snapshot`.
+
+        Everything goes to the server in one round trip, and column statistics that are already
+        loaded are skipped, because forecasts load many versions of the same database.
+        """
         resize: list[str] = []
-        self._sizes = {}
-        with self.conn.transaction(), self.conn.cursor() as cur:
+        self._settings = snapshot.settings
+        with self.conn.pipeline(), self.conn.transaction(), self.conn.cursor() as cur:
+            for name, value in snapshot.settings.items():
+                cur.execute("SELECT set_config(%s, %s, false)", (name, value))
             for table in snapshot.tables:
                 sizes = [(table.name, table.pages, table.rows, table.all_visible)]
                 sizes += [(i.name, i.pages, i.rows, 0) for i in table.indexes]
-                sizes += self._new_indexes(cur, table)
+                sizes += self._new_indexes(table)
                 for name, pages, rows, visible in sizes:
-                    cur.execute(
-                        "SELECT pg_relation_filepath(to_regclass(quote_ident(%s)))", (name,)
-                    )
-                    found = cur.fetchone()
-                    if found is None or found[0] is None:
+                    if name not in self._files:
                         continue  # the code change may have dropped this index
                     cur.execute(
                         "SELECT pg_restore_relation_stats('schemaname', 'public', 'relname',"
@@ -103,10 +123,17 @@ class Sandbox:
                         " 'relallvisible', %s::int)",
                         (name, pages, rows, visible),
                     )
-                    resize += _resize_commands(found[0], pages)
-                    if name == table.name:
-                        self._sizes[found[0]] = pages
+                    path = self._files[name][0]
+                    if self._sizes.get(path) != pages:
+                        resize += _resize_commands(path, self._sizes.get(path, 0), pages)
+                        self._sizes[path] = pages
                 for c in table.columns:
+                    values = (
+                        c.null_frac, c.avg_width, c.n_distinct, c.common_values, c.common_freqs,
+                        c.histogram, c.correlation,
+                    )  # fmt: skip
+                    if self._columns.get((table.name, c.name)) == values:
+                        continue
                     cur.execute(
                         "SELECT pg_restore_attribute_stats('schemaname', 'public', 'relname',"
                         " %s::text, 'attname', %s::text, 'inherited', false,"
@@ -114,41 +141,32 @@ class Sandbox:
                         " 'most_common_vals', %s::text[]::text,"
                         " 'most_common_freqs', %s::real[],"
                         " 'histogram_bounds', %s::text[]::text, 'correlation', %s::real)",
-                        (table.name, c.name, c.null_frac, c.avg_width, c.n_distinct,
-                         c.common_values, c.common_freqs, c.histogram, c.correlation),
-                    )  # fmt: skip
+                        (table.name, c.name, *values),
+                    )
+                    self._columns[table.name, c.name] = values
         self._shell(resize)
 
     def add_index(self, statement: str) -> None:
         """Create an index. The caller must `load` a snapshot again afterwards."""
         # Emptying the files first stops PostgreSQL from scanning a full-sized pretend table.
-        self._shell(
-            [
-                f"truncate -s 0 {_segment(path, i)}"
-                for path, pages in self._sizes.items()
-                for i in range(pages // _SEGMENT_PAGES + 1)
-            ]
-        )
+        # Index files keep their first page, which the planner reads.
+        tables = [path for name, (path, owner, _) in self._files.items() if name == owner]
+        self._shell([c for p in tables for c in _resize_commands(p, self._sizes.get(p, 0), 0)])
+        self._sizes |= dict.fromkeys(tables, 0)
         self.conn.execute(statement.encode())
+        self._find_files()
 
     def drop_index(self, name: str) -> None:
         self.conn.execute(sql.SQL("DROP INDEX {}").format(sql.Identifier(name)))
+        self._sizes.pop(self._files.pop(name)[0], None)
 
-    @staticmethod
-    def _new_indexes(cur: Cursor, table: Table) -> list[tuple[str, int, float, int]]:
+    def _new_indexes(self, table: Table) -> list[tuple[str, int, float, int]]:
         """Estimate sizes for indexes added since the snapshot, so they do not look free."""
-        cur.execute(
-            "SELECT c.relname, array(SELECT a.attname::text FROM pg_attribute a"
-            "  WHERE a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey::int2[]))"
-            " FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid"
-            " WHERE i.indrelid = to_regclass(quote_ident(%s))",
-            (table.name,),
-        )
-        known = {i.name for i in table.indexes}
+        known = {table.name} | {i.name for i in table.indexes}
         widths = {c.name: c.avg_width for c in table.columns}
         sizes = []
-        for name, columns in cur.fetchall():
-            if name not in known:
+        for name, (_, owner, columns) in self._files.items():
+            if owner == table.name and name not in known:
                 entry = _INDEX_ENTRY_BYTES + sum(widths.get(c, 8) for c in columns)
                 pages = max(2, math.ceil(table.rows * entry / (_PAGE * _INDEX_FILL)))
                 sizes.append((name, pages, table.rows, 0))
@@ -161,21 +179,63 @@ class Sandbox:
             script = "cat >/dev/null; " + " && ".join(commands)
             self.conn.execute(sql.SQL("COPY (SELECT 1) TO PROGRAM {}").format(sql.Literal(script)))
 
-    def plan(self, query: str, params: dict[str, str]) -> dict[str, Any]:
-        row = self.conn.execute(
-            ("EXPLAIN (FORMAT JSON) " + query).encode(), params, prepare=False
-        ).fetchone()
-        assert row is not None
-        plan: dict[str, Any] = row[0][0]["Plan"]
-        return plan
+    def plan(self, query: str, params: dict[str, str]) -> Plan:
+        """Plan a query and find out how much of each kind of work the planner expects.
+
+        The cost of a plan is the sum of (amount of work x price). Raising one price very
+        slightly therefore shows the amount. Raising all prices together changes nothing else.
+        """
+        prices = {kind: float(self._settings.get(kind, UNITS[kind])) for kind in UNITS}
+        priced = [kind for kind, price in prices.items() if price > 0]
+        base, *raised = self._explain(query, params, prices, [None, *priced], _NUDGE)
+        for i, (kind, tree) in enumerate(zip(priced, raised, strict=True)):
+            if _shape(tree) != _shape(base):  # two plans were tied, so go the other way
+                raised[i] = self._explain(query, params, prices, [kind], -_NUDGE)[0]
+        amounts = dict.fromkeys(UNITS, 0.0)
+        for kind, tree in zip(priced, raised, strict=True):
+            change = abs(tree["Total Cost"] - base["Total Cost"])
+            amounts[kind] = change / (prices[kind] * SCALE * _NUDGE)
+        scanned = {n["Relation Name"] for n in walk(base) if n["Node Type"] == "Seq Scan"}
+        files = {name: self._files[name][0] for name in scanned if name in self._files}
+        return Plan(base, amounts, {n: self._sizes.get(path, 0) for n, path in files.items()})
+
+    def _explain(
+        self, query: str, params: dict[str, str], prices: dict[str, float],
+        changes: list[str | None], nudge: float,
+    ) -> list[Tree]:  # fmt: skip
+        """Plan the query once for each change of price, in one round trip."""
+        cursors = []
+        with self.conn.pipeline(), self.conn.transaction():
+            for change in changes:
+                values = {
+                    k: p * SCALE * (1 + nudge if k == change else 1) for k, p in prices.items()
+                }
+                self.conn.execute(
+                    "SELECT " + ", ".join(["set_config(%s, %s, true)"] * len(values)),
+                    [text for k, v in values.items() for text in (k, repr(v))],
+                )
+                cursors.append(
+                    self.conn.execute(
+                        ("EXPLAIN (FORMAT JSON) " + query).encode(), params, prepare=False
+                    )
+                )
+        return [row[0][0]["Plan"] for cursor in cursors for row in cursor.fetchall()]
 
 
-def _resize_commands(path: str, pages: int) -> list[str]:
+def _shape(tree: Tree) -> list[Any]:
+    return [(n["Node Type"], n.get("Index Name"), n.get("Workers Planned")) for n in walk(tree)]
+
+
+def _resize_commands(path: str, before: int, after: int) -> list[str]:
+    """Commands that set a file's length. Files over 1 GB are split into segments."""
     if not _PATH.fullmatch(path):
         raise SandboxError(f"unexpected file path {path!r}")
-    full, rest = divmod(pages, _SEGMENT_PAGES)
-    commands = [f"truncate -s {_SEGMENT_PAGES * _PAGE} {_segment(path, i)}" for i in range(full)]
-    return [*commands, f"truncate -s {rest * _PAGE} {_segment(path, full)}"]
+    commands = []
+    for i in range(max(before, after) // _SEGMENT_PAGES + 1):
+        old, new = (min(max(n - i * _SEGMENT_PAGES, 0), _SEGMENT_PAGES) for n in (before, after))
+        if old != new or (after == 0 and i == 0):
+            commands.append(f"truncate -s {new * _PAGE} {_segment(path, i)}")
+    return commands
 
 
 def _segment(path: str, number: int) -> str:
