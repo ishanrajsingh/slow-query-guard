@@ -5,7 +5,7 @@ SELECT * FROM orders WHERE customer_id = :customer
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from slowguard.snapshot import Column, Snapshot
@@ -60,6 +60,10 @@ def parse(name: str, text: str) -> Query:
         wrong = ", ".join(sorted(used ^ set(options)))
         raise QueryError(f"{name}: header and SQL disagree about parameters: {wrong}")
     return Query(name, sql, today, limit, options)
+
+
+def replace_limit(query: Query, limit_ms: float) -> Query:
+    return replace(query, limit_ms=limit_ms)
 
 
 def load(folder: Path) -> list[Query]:

@@ -1,10 +1,14 @@
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import psycopg
 import pytest
 
 from slowguard.cli import main
+from slowguard.forecast import Forecaster
+from slowguard.growth import rebase
+from slowguard.queries import load
 from slowguard.sandbox import Sandbox, SandboxError, ensure_disposable
 from slowguard.snapshot import Snapshot, take
 
@@ -102,3 +106,16 @@ def test_errors_are_short_and_exit_with_2(capsys):
     snapshot = ["--snapshot", str(SHOP / "snapshot.json")]
     assert main(["check", "--sandbox", "postgresql://127.0.0.1:1/x", *snapshot, *files]) == 2
     assert capsys.readouterr().err.startswith("slowguard: ")
+
+
+def test_an_old_snapshot_gives_the_same_forecast(server):
+    """The planner's now() moves on after a snapshot is saved, so its dates must move too."""
+    query = [q for q in load(SHOP / "queries") if q.name == "weekly_sales_by_region"]
+    schema = (SHOP / "schema.sql").read_text()
+    days = []
+    for snapshot_age in (0, 60):
+        taken = datetime.now(UTC) - timedelta(days=snapshot_age)
+        snapshot = rebase(Snapshot.load(SHOP / "snapshot.json"), taken)
+        with Sandbox(server, schema) as sandbox:
+            days.append(Forecaster(sandbox, snapshot).run(query)[0].likely_day)
+    assert days[0] == pytest.approx(days[1], abs=3)

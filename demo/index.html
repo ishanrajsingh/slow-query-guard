@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow Query Guard: when will this shop get slow?</title>
+<meta name="description" content="Forecast the date a database query becomes too slow, before it happens.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 13C8 13 11 9 14 2' fill='none' stroke='%23257de0' stroke-width='2.5' stroke-linecap='round'/></svg>">
+<style>
+/*CHART_CSS*/
+main { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 48px; }
+header, footer { grid-column: 1 / -1; }
+header { margin-bottom: 28px; }
+header p { max-width: 62ch; }
+fieldset { border: 0; margin: 0 0 22px; padding: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+label { display: flex; gap: 8px; align-items: center; min-height: 32px; cursor: pointer; }
+input { accent-color: var(--series); width: 16px; height: 16px; margin: 0; flex: none; }
+#answer { font-size: 26px; font-weight: 650; line-height: 1.25; color: var(--ink); text-wrap: balance; }
+#result { transition: opacity .15s; }
+#result[aria-busy="true"] { opacity: .45; }
+#fixbar { margin-top: 16px; min-height: 96px; }
+#fixbar code { display: block; color: var(--ink); font-size: 14px; margin: 2px 0 10px; overflow-wrap: anywhere; }
+button { font: inherit; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: 6px; border: 0; background: #2370cd; color: #fff; cursor: pointer; }
+button:hover { background: #1b64be; }
+button[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--soft); }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); }
+footer p { max-width: 75ch; margin-bottom: 8px; }
+a { color: inherit; }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); padding-top: 20px; }
+  #result { grid-row: 2; margin-bottom: 28px; }
+  #answer { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { #result { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>When will this shop’s database get slow?</h1>
+<p>A made-up shop has 1.3 million orders and gets busier every month. Change its growth and see the date each page becomes too slow.</p>
+</header>
+<form id="options">
+<fieldset><legend>Page</legend>
+<label><input type="radio" name="query" value="product_sales" checked>Sales of one product</label>
+<label><input type="radio" name="query" value="large_orders">Largest orders</label>
+<label><input type="radio" name="query" value="customer_order_total">Biggest customer’s total</label>
+<label><input type="radio" name="query" value="weekly_sales_by_region">This week’s sales</label>
+<label><input type="radio" name="query" value="pending_orders">Orders waiting to ship</label>
+</fieldset>
+<fieldset><legend>Orders double every</legend>
+<label><input type="radio" name="months" value="6" checked>6 months</label>
+<label><input type="radio" name="months" value="12">Year</label>
+<label><input type="radio" name="months" value="24">2 years</label>
+</fieldset>
+<fieldset><legend>Too slow means over</legend>
+<label><input type="radio" name="limit" value="100">0.1 seconds</label>
+<label><input type="radio" name="limit" value="150" checked>0.15 seconds</label>
+<label><input type="radio" name="limit" value="300">0.3 seconds</label>
+<label><input type="radio" name="limit" value="1000">1 second</label>
+</fieldset>
+</form>
+<section id="result" aria-busy="true">
+<p id="answer" role="status">Working out the first forecast…</p>
+<p id="range"></p>
+<div id="chart"></div>
+<div id="fixbar"></div>
+</section>
+<footer>
+<p>Each answer comes from a real PostgreSQL 18 server planning the query against a pretend future database. No rows are stored: only table statistics are aged forward.</p>
+<p>In our tests on made-up data it caught 21 of 22 slowdowns, with 1 false alarm. Dates after adding an index are rougher. <!--SOURCE--></p>
+</footer>
+</main>
+<script>
+/*CHART_JS*/
+const $ = id => document.getElementById(id);
+const form = $("options");
+let index = false, latest = 0, shown = null;
+
+function render(r) {
+  shown = r;
+  const day = d => dayText(r.taken_at, d);
+  $("answer").textContent = r.likely_day === null ? "This page should stay fast for at least two years."
+    : r.likely_day === 0 ? "This page is already too slow."
+    : `This page will likely be too slow by ${day(r.likely_day)}.`;
+  $("range").textContent = `It takes ${ms(r.today_ms)} now${r.added ? " with the index" : ""}. `
+    + (r.earliest_day === null ? "" : r.latest_day === null ? `The earliest it could be is ${day(r.earliest_day)}.`
+      : r.earliest_day === r.latest_day ? "" : `Expected between ${day(r.earliest_day)} and ${day(r.latest_day)}.`);
+  drawChart($("chart"), r, r.taken_at);
+  const bar = $("fixbar"); bar.replaceChildren();
+  const fix = r.added || r.fix;
+  if (fix) {
+    const text = document.createElement("p"); text.textContent = r.added ? "Added index:" : "This index should help:";
+    const code = document.createElement("code"); code.textContent = fix;
+    const button = document.createElement("button"); button.type = "button";
+    button.textContent = r.added ? "Remove index" : "Add this index"; button.setAttribute("aria-pressed", Boolean(r.added));
+    button.onclick = async () => { index = !index; await update(); bar.querySelector("button")?.focus(); };
+    bar.append(text, code, button);
+  } else if (r.likely_day !== null) {
+    const text = document.createElement("p"); text.textContent = "No single index helps enough here. The query itself needs a rethink, such as storing daily totals.";
+    bar.append(text);
+  }
+}
+async function update() {
+  const mine = ++latest;
+  $("result").setAttribute("aria-busy", "true");
+  try {
+    const response = await fetch("api/forecast?" + new URLSearchParams([...new FormData(form), ["index", index]]));
+    if (!response.ok) throw new Error(response.status);
+    const result = await response.json();
+    if (mine === latest) render(result);
+  } catch {
+    if (mine === latest) { $("answer").textContent = "The forecast did not load."; $("range").textContent = "Check your connection, then choose an option to try again."; }
+  } finally {
+    if (mine === latest) $("result").setAttribute("aria-busy", "false");
+  }
+}
+form.addEventListener("change", () => { index = false; update(); });
+form.addEventListener("submit", e => e.preventDefault());
+let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(() => shown && drawChart($("chart"), shown, shown.taken_at), 100); });
+update();
+</script>
+</body>
+</html>
