@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "slow-query-guard"
+version = "0.1.0"
+description = "Forecasts when a PostgreSQL query will become slow, before it does"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["psycopg[binary]>=3.2,<4"]
+
+[project.optional-dependencies]
+dev = ["mypy>=1.13", "pytest>=8.3", "pytest-cov>=6", "ruff>=0.8"]
+
+[project.scripts]
+slowguard = "slowguard.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slowguard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["integration: needs a disposable PostgreSQL 18 server"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"benchmarks/*" = ["E501"]  # SQL reads better on one line
+
+[tool.mypy]
+strict = true
+files = ["src"]

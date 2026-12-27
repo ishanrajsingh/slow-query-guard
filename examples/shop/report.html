@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow Query Guard report</title>
+<style>
+:root { color-scheme: light dark; --bg:#fff; --ink:#191919; --soft:#666; --line:#e4e4e4; --series:#257de0; --pick:#eef4fc; --bad:#dc3c3d; }
+@media (prefers-color-scheme: dark) { :root { --bg:#191919; --ink:#efefef; --soft:#9c9c9c; --line:#383838; --series:#338ced; --pick:#1e2a38; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 28px 0 2px; }
+p { margin: 0; color: var(--soft); }
+#chart { position: relative; margin-top: 12px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--soft); font-size: 13px; }
+svg:focus-visible, button:focus-visible { outline: 2px solid var(--series); outline-offset: 3px; }
+#tip { position: absolute; top: 8px; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+#tip b { display: block; font-size: 15px; }
+#facts { margin-top: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; margin-top: 28px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--soft); font-weight: 500; font-size: 13px; }
+td:first-child, th:first-child { padding-left: 10px; }
+tr[data-on] { background: var(--pick); }
+td button { all: unset; cursor: pointer; font-weight: 600; }
+td button:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<p id="sub"></p>
+<h2 id="name"></h2>
+<p id="who"></p>
+<div id="chart"></div>
+<p id="facts"></p>
+<div class="scroll"><table>
+<thead><tr><th>Query</th><th>Who</th><th>Time now</th><th>Limit</th><th>Likely slow</th><th>Range</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+</main>
+<script>
+const data = {"taken_at": "2026-12-27T19:33:34.429595+00:00", "growth": {"customers": 0.342, "orders": 0.566, "items": 0.566}, "results": [{"query": "product_sales", "variant": "typical", "params": {"product": "251"}, "today_ms": 66.0, "limit_ms": 150.0, "likely_day": 145, "earliest_day": 127, "latest_day": 331, "reason": "it reads all of items", "fix": "CREATE INDEX CONCURRENTLY ON items (product_id);", "fix_lasts_days": 405, "points": [[0, 66.0, 66.0, 66.0], [45, 85.162, 78.236, 88.481], [90, 109.884, 90.141, 118.616], [135, 141.785, 101.774, 159.017], [180, 182.946, 113.176, 213.177], [225, 236.058, 124.379, 285.785], [270, 304.587, 135.406, 383.122], [315, 393.013, 146.276, 513.613], [360, 507.109, 157.006, 688.548], [405, 654.328, 167.608, 923.067], [450, 844.287, 178.092, 1237.462], [495, 1089.393, 188.469, 1658.941], [540, 1405.657, 198.747, 2223.974], [585, 1813.735, 208.931, 2981.455], [630, 2340.283, 219.028, 3996.935], [675, 3019.694, 229.043, 5358.285], [720, 3896.345, 238.982, 7183.307], [730, 4123.408, 241.18, 7666.783]], "who": "typical (product = 251)", "likely": "21 May 2027", "earliest": "3 May 2027", "latest": "23 Nov 2027", "fix_text": "CREATE INDEX CONCURRENTLY ON items (product_id); (should last at least until about 5 Feb 2028)"}, {"query": "large_orders", "variant": "typical", "params": {}, "today_ms": 68.0, "limit_ms": 200.0, "likely_day": 191, "earliest_day": 166, "latest_day": 520, "reason": "it reads all of orders", "fix": "CREATE INDEX CONCURRENTLY ON orders (total);", "fix_lasts_days": 730, "points": [[0, 68.0, 68.0, 68.0], [45, 87.741, 80.607, 91.161], [90, 113.214, 92.872, 122.211], [135, 146.082, 104.857, 163.836], [180, 188.489, 116.606, 219.636], [225, 243.211, 128.148, 294.445], [270, 313.815, 139.509, 394.729], [315, 404.921, 150.708, 529.175], [360, 522.474, 161.764, 709.411], [405, 674.153, 172.687, 951.034], [450, 869.866, 183.489, 1274.952], [495, 1122.399, 194.181, 1709.2], [540, 1448.243, 204.769, 2291.349], [585, 1868.684, 215.261, 3071.778], [630, 2411.185, 225.663, 4118.024], [675, 3111.18, 235.983, 5520.616], [720, 4014.391, 246.223, 7400.929], [730, 4248.331, 248.487, 7899.048]], "who": "everyone", "likely": "6 Jul 2027", "earliest": "11 Jun 2027", "latest": "30 May 2028", "fix_text": "CREATE INDEX CONCURRENTLY ON orders (total); (should last over 2 years)"}, {"query": "weekly_sales_by_region", "variant": "typical", "params": {}, "today_ms": 13.0, "limit_ms": 100.0, "likely_day": 374, "earliest_day": 326, "latest_day": null, "reason": "it reads more rows as the data grows", "fix": null, "fix_lasts_days": null, "points": [[0, 13.0, 13.0, 13.0], [45, 16.486, 11.651, 17.084], [90, 21.05, 11.877, 22.628], [135, 26.9, 12.105, 30.0], [180, 34.409, 12.332, 39.818], [225, 44.049, 12.561, 52.897], [270, 56.417, 12.785, 70.312], [315, 72.32, 13.01, 93.553], [360, 92.766, 13.18, 124.568], [405, 119.056, 13.349, 165.967], [450, 152.879, 13.518, 221.263], [495, 196.381, 13.686, 295.102], [540, 252.386, 13.851, 393.808], [585, 324.493, 14.019, 525.769], [630, 417.315, 14.186, 702.17], [675, 536.855, 14.353, 938.088], [720, 690.853, 14.52, 1253.724], [730, 730.71, 14.557, 1337.259]], "who": "everyone", "likely": "5 Jan 2028", "earliest": "18 Nov 2027", "latest": "after 2 years", "fix_text": "no single index helps enough"}, {"query": "customer_order_total", "variant": "largest", "params": {"customer": "1"}, "today_ms": 3.812, "limit_ms": 60.0, "likely_day": 408, "earliest_day": 266, "latest_day": null, "reason": "it reads more rows as the data grows", "fix": null, "fix_lasts_days": null, "points": [[0, 3.812, 2.065, 7.038], [45, 4.919, 2.448, 9.434], [90, 6.347, 2.82, 12.649], [135, 8.189, 3.184, 16.956], [180, 10.567, 3.541, 22.73], [225, 18.714, 3.891, 43.859], [270, 25.325, 4.236, 62.108], [315, 33.854, 4.577, 86.722], [360, 44.861, 4.912, 119.872], [405, 59.063, 5.244, 164.469], [450, 77.388, 7.141, 224.411], [495, 101.031, 7.66, 304.929], [540, 1290.983, 8.172, 17129.823], [585, 1665.77, 8.679, 22964.212], [630, 2149.364, 9.18, 30785.813], [675, 2773.348, 9.677, 41271.409], [720, 3578.483, 10.169, 55328.391], [730, 3787.02, 10.278, 59052.26]], "who": "largest (customer = 1)", "likely": "8 Feb 2028", "earliest": "19 Sep 2027", "latest": "after 2 years", "fix_text": "no single index helps enough"}, {"query": "customer_order_total", "variant": "typical", "params": {"customer": "3641"}, "today_ms": 0.064, "limit_ms": 60.0, "likely_day": null, "earliest_day": null, "latest_day": null, "reason": "", "fix": null, "fix_lasts_days": null, "points": [[0, 0.064, 0.064, 0.064], [45, 0.071, 0.068, 0.072], [90, 0.078, 0.071, 0.081], [135, 0.087, 0.074, 0.091], [180, 0.096, 0.077, 0.102], [225, 0.107, 0.078, 0.115], [270, 0.118, 0.08, 0.129], [315, 0.131, 0.081, 0.146], [360, 0.145, 0.082, 0.164], [405, 0.161, 0.083, 0.184], [450, 0.178, 0.085, 0.207], [495, 0.197, 0.085, 0.233], [540, 0.218, 0.086, 0.262], [585, 0.241, 0.087, 0.294], [630, 0.268, 0.088, 0.332], [675, 0.296, 0.088, 0.373], [720, 0.328, 0.088, 0.419], [730, 0.335, 0.089, 0.43]], "who": "typical (customer = 3641)", "likely": "after 2 years", "earliest": "after 2 years", "latest": "after 2 years", "fix_text": ""}, {"query": "pending_orders", "variant": "typical", "params": {}, "today_ms": 0.048, "limit_ms": 50.0, "likely_day": null, "earliest_day": null, "latest_day": null, "reason": "", "fix": null, "fix_lasts_days": null, "points": [[0, 0.048, 0.048, 0.048], [45, 0.048, 0.048, 0.048], [90, 0.048, 0.048, 0.048], [135, 0.048, 0.048, 0.048], [180, 0.048, 0.048, 0.048], [225, 0.048, 0.048, 0.048], [270, 0.048, 0.048, 0.048], [315, 0.048, 0.048, 0.048], [360, 0.048, 0.048, 0.048], [405, 0.048, 0.048, 0.048], [450, 0.048, 0.048, 0.048], [495, 0.048, 0.048, 0.048], [540, 0.048, 0.048, 0.048], [585, 0.048, 0.048, 0.048], [630, 0.048, 0.048, 0.048], [675, 0.048, 0.048, 0.048], [720, 0.048, 0.048, 0.048], [730, 0.048, 0.048, 0.048]], "who": "everyone", "likely": "after 2 years", "earliest": "after 2 years", "latest": "after 2 years", "fix_text": ""}, {"query": "recent_orders", "variant": "typical", "params": {"customer": "3641"}, "today_ms": 0.055, "limit_ms": 50.0, "likely_day": null, "earliest_day": null, "latest_day": null, "reason": "", "fix": null, "fix_lasts_days": null, "points": [[0, 0.055, 0.055, 0.055], [45, 0.061, 0.058, 0.062], [90, 0.067, 0.061, 0.069], [135, 0.075, 0.064, 0.078], [180, 0.083, 0.066, 0.088], [225, 0.092, 0.067, 0.099], [270, 0.101, 0.069, 0.111], [315, 0.112, 0.07, 0.125], [360, 0.125, 0.071, 0.141], [405, 0.138, 0.072, 0.158], [450, 0.153, 0.073, 0.178], [495, 0.169, 0.073, 0.201], [540, 0.187, 0.074, 0.225], [585, 0.207, 0.075, 0.253], [630, 0.23, 0.075, 0.285], [675, 0.254, 0.076, 0.32], [720, 0.282, 0.076, 0.36], [730, 0.288, 0.076, 0.369]], "who": "typical (customer = 3641)", "likely": "after 2 years", "earliest": "after 2 years", "latest": "after 2 years", "fix_text": ""}, {"query": "recent_orders", "variant": "largest", "params": {"customer": "1"}, "today_ms": 0.002, "limit_ms": 50.0, "likely_day": null, "earliest_day": null, "latest_day": null, "reason": "", "fix": null, "fix_lasts_days": null, "points": [[0, 0.002, 0.001, 0.004], [45, 0.002, 0.001, 0.004], [90, 0.002, 0.001, 0.004], [135, 0.002, 0.001, 0.004], [180, 0.002, 0.001, 0.004], [225, 0.002, 0.001, 0.004], [270, 0.002, 0.001, 0.004], [315, 0.002, 0.001, 0.004], [360, 0.002, 0.001, 0.004], [405, 0.002, 0.001, 0.004], [450, 0.002, 0.001, 0.004], [495, 0.002, 0.001, 0.004], [540, 0.002, 0.001, 0.004], [585, 0.002, 0.001, 0.004], [630, 0.002, 0.001, 0.004], [675, 0.002, 0.001, 0.004], [720, 0.002, 0.001, 0.004], [730, 0.002, 0.001, 0.004]], "who": "largest (customer = 1)", "likely": "after 2 years", "earliest": "after 2 years", "latest": "after 2 years", "fix_text": ""}]};
+const $ = id => document.getElementById(id);
+const start = new Date(data.taken_at);
+const date = d => new Date(start.getTime() + d * 864e5);
+const fmt = (d, o) => date(d).toLocaleDateString("en-GB", o || { day: "numeric", month: "short", year: "numeric" });
+const ms = v => (v >= 100 ? Math.round(v).toLocaleString("en") : Number(v.toPrecision(2))) + " ms";
+const range = r => r.earliest === r.latest ? r.earliest : r.earliest + " to " + r.latest;
+const slow = data.results.filter(r => r.likely_day !== null);
+$("title").textContent = slow.length
+  ? (slow[0].likely_day === 0 ? `“${slow[0].query}” is over its limit now` : `“${slow[0].query}” will likely be too slow by ${slow[0].likely}`)
+  : "No query is likely to cross its limit in two years";
+$("sub").textContent = `${slow.length} of ${data.results.length} checks cross their limit within two years. Statistics from ${fmt(0)}.`;
+
+function el(name, attrs, parent, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+function draw(r) {
+  $("name").textContent = r.query;
+  $("who").textContent = "Forecast time for " + r.who + ". The shaded area is the expected range.";
+  $("facts").textContent = r.likely_day === null ? "Stays under the limit in the likely case."
+    : `Why: ${r.reason}. Fix: ${r.fix_text}.`;
+  const box = $("chart"); box.replaceChildren();
+  const W = Math.max(320, box.clientWidth), H = 340, L = 64, R = 16, T = 24, B = 32;
+  const last = r.points.at(-1)[0];
+  // Keep the limit readable: later, much slower values run off the top of the chart.
+  const top = Math.min(Math.max(...r.points.map(p => p[3]), r.limit_ms * 1.25), r.limit_ms * 4);
+  const x = d => L + (W - L - R) * d / last, y = v => H - B - (H - T - B) * v / top;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": `${r.query}: ${ms(r.points[0][1])} now, ${ms(r.points.at(-1)[1])} in two years, limit ${ms(r.limit_ms)}. Arrow keys read values.` });
+  const raw = top / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  for (let v = 0; v <= top; v += step) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }, svg);
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, svg, v ? ms(v) : "0");
+  }
+  const ticks = W < 560 ? 2 : 4;
+  for (let i = 0; i <= ticks; i++) el("text", { x: x(last * i / ticks), y: H - 8, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle" }, svg, i ? fmt(last * i / ticks, { month: "short", year: "numeric" }) : "Now");
+  const path = (ps, k) => ps.map((p, i) => (i ? "L" : "M") + x(p[0]) + " " + y(p[k])).join("");
+  el("rect", { x: L, y: T, width: W - L - R, height: H - T - B }, el("clipPath", { id: "plot" }, svg));
+  const plot = el("g", { "clip-path": "url(#plot)" }, svg);
+  el("path", { d: path(r.points, 3) + path([...r.points].reverse(), 2).replace("M", "L") + "Z", fill: "var(--series)", opacity: .12 }, plot);
+  el("line", { x1: L, x2: W - R, y1: y(r.limit_ms), y2: y(r.limit_ms), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
+  const right = r.likely_day !== null && r.likely_day < last / 2;
+  el("text", { x: right ? W - R - 6 : L + 6, y: y(r.limit_ms) + (right ? 18 : -7), "text-anchor": right ? "end" : "start" }, svg, "Limit " + ms(r.limit_ms));
+  el("path", { d: path(r.points, 1), fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, plot);
+  if (r.likely_day !== null) el("circle", { cx: x(r.likely_day), cy: y(Math.max(r.limit_ms, r.today_ms)), r: 5, fill: "var(--series)", stroke: "var(--bg)", "stroke-width": 2 }, svg);
+  const hair = el("line", { y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden" }, svg);
+  const tip = document.createElement("div"); tip.id = "tip"; tip.hidden = true;
+  let at = -1;
+  const show = i => {
+    at = Math.max(0, Math.min(r.points.length - 1, i));
+    const p = r.points[at]; hair.setAttribute("x1", x(p[0])); hair.setAttribute("x2", x(p[0])); hair.setAttribute("visibility", "visible");
+    const strong = document.createElement("b"); strong.textContent = ms(p[1]);
+    tip.replaceChildren(strong, fmt(p[0]) + ` · ${ms(p[2])} to ${ms(p[3])} · limit ${ms(r.limit_ms)}`);
+    tip.hidden = false;
+    const px = x(p[0]) / W * box.clientWidth;
+    tip.style.left = Math.max(0, Math.min(box.clientWidth - tip.offsetWidth, px < box.clientWidth / 2 ? px + 12 : px - tip.offsetWidth - 12)) + "px";
+  };
+  const hide = () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", e => { const b = svg.getBoundingClientRect(), d = ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * last; show(r.points.reduce((m, p, i) => Math.abs(p[0] - d) < Math.abs(r.points[m][0] - d) ? i : m, 0)); });
+  svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", e => { const s = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (s) { e.preventDefault(); show(at + s); } });
+  box.append(svg, tip);
+}
+let current;
+function pick(i) { current = i; draw(data.results[i]); [...$("rows").children].forEach((tr, j) => tr.toggleAttribute("data-on", i === j)); }
+data.results.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  const button = document.createElement("button"); button.type = "button"; button.textContent = r.query; button.onclick = () => pick(i);
+  const first = document.createElement("td"); first.append(button); tr.append(first);
+  for (const v of [r.who, ms(r.today_ms), ms(r.limit_ms), r.likely, range(r)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+  $("rows").append(tr);
+});
+pick(0);
+let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(() => draw(data.results[current]), 100); });
+</script>
+</body>
+</html>

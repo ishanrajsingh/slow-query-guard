@@ -1,0 +1,30 @@
+name: Slow Query Guard
+description: Forecast when PostgreSQL queries will become too slow
+inputs:
+  snapshot: { description: File made by "slowguard snapshot", default: slowguard.json }
+  schema: { description: Schema file made by pg_dump --schema-only, required: true }
+  base-schema: { description: Schema before this change, default: "" }
+  queries: { description: Folder of .sql files, required: true }
+  fail-days: { description: Fail if a query is likely too slow within this many days, default: "90" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with: { python-version: "3.13" }
+    - shell: bash
+      env:
+        SNAPSHOT: ${{ inputs.snapshot }}
+        SCHEMA: ${{ inputs.schema }}
+        BASE_SCHEMA: ${{ inputs.base-schema }}
+        QUERIES: ${{ inputs.queries }}
+        FAIL_DAYS: ${{ inputs.fail-days }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python -m venv "$RUNNER_TEMP/slowguard"
+        "$RUNNER_TEMP/slowguard/bin/pip" install --quiet "$ACTION_PATH"
+        docker compose -f "$ACTION_PATH/docker-compose.yml" up -d --wait --quiet-pull
+        trap 'docker compose -f "$ACTION_PATH/docker-compose.yml" down' EXIT
+        export SLOWGUARD_SANDBOX=postgresql://postgres:sandbox@127.0.0.1:5439/postgres
+        "$RUNNER_TEMP/slowguard/bin/slowguard" check --snapshot "$SNAPSHOT" --schema "$SCHEMA" \
+          ${BASE_SCHEMA:+--base-schema "$BASE_SCHEMA"} --queries "$QUERIES" \
+          --fail-days "$FAIL_DAYS" --markdown "$GITHUB_STEP_SUMMARY"

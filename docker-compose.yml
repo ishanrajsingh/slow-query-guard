@@ -1,0 +1,14 @@
+# An empty, throwaway server used only for planning.
+services:
+  sandbox:
+    image: postgres:18-alpine
+    command: postgres -c autovacuum=off -c fsync=off
+    environment:
+      POSTGRES_PASSWORD: sandbox
+    ports: ["127.0.0.1:5439:5432"]
+    tmpfs: /var/lib/postgresql
+    mem_limit: 1200m
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 30

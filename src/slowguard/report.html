@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow Query Guard report</title>
+<style>
+:root { color-scheme: light dark; --bg:#fff; --ink:#191919; --soft:#666; --line:#e4e4e4; --series:#257de0; --pick:#eef4fc; --bad:#dc3c3d; }
+@media (prefers-color-scheme: dark) { :root { --bg:#191919; --ink:#efefef; --soft:#9c9c9c; --line:#383838; --series:#338ced; --pick:#1e2a38; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 28px 0 2px; }
+p { margin: 0; color: var(--soft); }
+#chart { position: relative; margin-top: 12px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--soft); font-size: 13px; }
+svg:focus-visible, button:focus-visible { outline: 2px solid var(--series); outline-offset: 3px; }
+#tip { position: absolute; top: 8px; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+#tip b { display: block; font-size: 15px; }
+#facts { margin-top: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; margin-top: 28px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--soft); font-weight: 500; font-size: 13px; }
+td:first-child, th:first-child { padding-left: 10px; }
+tr[data-on] { background: var(--pick); }
+td button { all: unset; cursor: pointer; font-weight: 600; }
+td button:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<p id="sub"></p>
+<h2 id="name"></h2>
+<p id="who"></p>
+<div id="chart"></div>
+<p id="facts"></p>
+<div class="scroll"><table>
+<thead><tr><th>Query</th><th>Who</th><th>Time now</th><th>Limit</th><th>Likely slow</th><th>Range</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+</main>
+<script>
+const data = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const start = new Date(data.taken_at);
+const date = d => new Date(start.getTime() + d * 864e5);
+const fmt = (d, o) => date(d).toLocaleDateString("en-GB", o || { day: "numeric", month: "short", year: "numeric" });
+const ms = v => (v >= 100 ? Math.round(v).toLocaleString("en") : Number(v.toPrecision(2))) + " ms";
+const range = r => r.earliest === r.latest ? r.earliest : r.earliest + " to " + r.latest;
+const slow = data.results.filter(r => r.likely_day !== null);
+$("title").textContent = slow.length
+  ? (slow[0].likely_day === 0 ? `“${slow[0].query}” is over its limit now` : `“${slow[0].query}” will likely be too slow by ${slow[0].likely}`)
+  : "No query is likely to cross its limit in two years";
+$("sub").textContent = `${slow.length} of ${data.results.length} checks cross their limit within two years. Statistics from ${fmt(0)}.`;
+
+function el(name, attrs, parent, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+function draw(r) {
+  $("name").textContent = r.query;
+  $("who").textContent = "Forecast time for " + r.who + ". The shaded area is the expected range.";
+  $("facts").textContent = r.likely_day === null ? "Stays under the limit in the likely case."
+    : `Why: ${r.reason}. Fix: ${r.fix_text}.`;
+  const box = $("chart"); box.replaceChildren();
+  const W = Math.max(320, box.clientWidth), H = 340, L = 64, R = 16, T = 24, B = 32;
+  const last = r.points.at(-1)[0];
+  // Keep the limit readable: later, much slower values run off the top of the chart.
+  const top = Math.min(Math.max(...r.points.map(p => p[3]), r.limit_ms * 1.25), r.limit_ms * 4);
+  const x = d => L + (W - L - R) * d / last, y = v => H - B - (H - T - B) * v / top;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": `${r.query}: ${ms(r.points[0][1])} now, ${ms(r.points.at(-1)[1])} in two years, limit ${ms(r.limit_ms)}. Arrow keys read values.` });
+  const raw = top / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  for (let v = 0; v <= top; v += step) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }, svg);
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, svg, v ? ms(v) : "0");
+  }
+  const ticks = W < 560 ? 2 : 4;
+  for (let i = 0; i <= ticks; i++) el("text", { x: x(last * i / ticks), y: H - 8, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle" }, svg, i ? fmt(last * i / ticks, { month: "short", year: "numeric" }) : "Now");
+  const path = (ps, k) => ps.map((p, i) => (i ? "L" : "M") + x(p[0]) + " " + y(p[k])).join("");
+  el("rect", { x: L, y: T, width: W - L - R, height: H - T - B }, el("clipPath", { id: "plot" }, svg));
+  const plot = el("g", { "clip-path": "url(#plot)" }, svg);
+  el("path", { d: path(r.points, 3) + path([...r.points].reverse(), 2).replace("M", "L") + "Z", fill: "var(--series)", opacity: .12 }, plot);
+  el("line", { x1: L, x2: W - R, y1: y(r.limit_ms), y2: y(r.limit_ms), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, svg);
+  const right = r.likely_day !== null && r.likely_day < last / 2;
+  el("text", { x: right ? W - R - 6 : L + 6, y: y(r.limit_ms) + (right ? 18 : -7), "text-anchor": right ? "end" : "start" }, svg, "Limit " + ms(r.limit_ms));
+  el("path", { d: path(r.points, 1), fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, plot);
+  if (r.likely_day !== null) el("circle", { cx: x(r.likely_day), cy: y(Math.max(r.limit_ms, r.today_ms)), r: 5, fill: "var(--series)", stroke: "var(--bg)", "stroke-width": 2 }, svg);
+  const hair = el("line", { y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden" }, svg);
+  const tip = document.createElement("div"); tip.id = "tip"; tip.hidden = true;
+  let at = -1;
+  const show = i => {
+    at = Math.max(0, Math.min(r.points.length - 1, i));
+    const p = r.points[at]; hair.setAttribute("x1", x(p[0])); hair.setAttribute("x2", x(p[0])); hair.setAttribute("visibility", "visible");
+    const strong = document.createElement("b"); strong.textContent = ms(p[1]);
+    tip.replaceChildren(strong, fmt(p[0]) + ` · ${ms(p[2])} to ${ms(p[3])} · limit ${ms(r.limit_ms)}`);
+    tip.hidden = false;
+    const px = x(p[0]) / W * box.clientWidth;
+    tip.style.left = Math.max(0, Math.min(box.clientWidth - tip.offsetWidth, px < box.clientWidth / 2 ? px + 12 : px - tip.offsetWidth - 12)) + "px";
+  };
+  const hide = () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", e => { const b = svg.getBoundingClientRect(), d = ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * last; show(r.points.reduce((m, p, i) => Math.abs(p[0] - d) < Math.abs(r.points[m][0] - d) ? i : m, 0)); });
+  svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", e => { const s = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (s) { e.preventDefault(); show(at + s); } });
+  box.append(svg, tip);
+}
+let current;
+function pick(i) { current = i; draw(data.results[i]); [...$("rows").children].forEach((tr, j) => tr.toggleAttribute("data-on", i === j)); }
+data.results.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  const button = document.createElement("button"); button.type = "button"; button.textContent = r.query; button.onclick = () => pick(i);
+  const first = document.createElement("td"); first.append(button); tr.append(first);
+  for (const v of [r.who, ms(r.today_ms), ms(r.limit_ms), r.likely, range(r)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+  $("rows").append(tr);
+});
+pick(0);
+let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(() => draw(data.results[current]), 100); });
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+name: Bug or wrong forecast
+description: Something broke, or a forecast did not match reality
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Remove customer data. Do not attach a snapshot you have not reviewed.
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Query file and command }
+  - type: input
+    attributes: { label: Slow Query Guard and PostgreSQL versions }
