@@ -112,7 +112,7 @@ sharing it.**
 ### Workflow
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[Your live database] -->|"slowguard snapshot<br/>statistics only, no rows"| B[slowguard.json]
     C[Your key queries] --> D
     B --> D{"slowguard check<br/>on every pull request"}
