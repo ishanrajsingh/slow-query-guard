@@ -141,7 +141,7 @@ flowchart TB
     P --> X
     F <--> G
     F <--> X
-    X <-->|"statistics in, plans out"| DB
+    DB <-->|"plans out, statistics in"| X
     X --> T --> F
     F --> R
     R --> CI[GitHub Action]
