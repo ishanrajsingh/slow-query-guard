@@ -7,20 +7,23 @@ import argparse
 import copy
 import json
 import math
+import re
 import statistics
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import previous
 import psycopg
 from psycopg import sql
 
-from slowguard.forecast import estimate, growth_for, learn_rates, steps
+from slowguard.forecast import growth_for, steps
 from slowguard.growth import Growth, age
 from slowguard.queries import Query, parse, variants
 from slowguard.sandbox import Sandbox
 from slowguard.snapshot import Snapshot, take
+from slowguard.timing import estimate, server_error
 
 LIMIT_MS = 50.0
 TIMEOUT_MS = 20_000
@@ -100,6 +103,47 @@ CREATE INDEX tickets_open ON tickets (assignee) WHERE state = 'open';
 )  # fmt: skip
 
 
+# Used only to check the final choice. Nothing was tuned on it.
+SOCIAL = (
+    """
+CREATE TABLE users (id int PRIMARY KEY, country text, name text, created_at timestamptz);
+CREATE TABLE posts (id int PRIMARY KEY, user_id int REFERENCES users, topic int, score int,
+  created_at timestamptz, body text);
+CREATE TABLE likes (id int PRIMARY KEY, post_id int REFERENCES posts, liker int,
+  created_at timestamptz);
+CREATE INDEX posts_user ON posts (user_id, created_at);
+CREATE INDEX posts_topic ON posts (topic);
+CREATE INDEX likes_post ON likes (post_id);
+CREATE INDEX likes_created ON likes (created_at);
+""",
+    [
+        ("users", 0.7, 2000,
+         "g, 'c'||(1+floor(30*random()^2)::int), md5(g::text), {created}"),
+        ("posts", 1.0, 12000,
+         "g, CASE WHEN random()<.04 THEN 1 ELSE 1+floor({users}*random()^2)::int END,"
+         " 1+floor(200*random()^2)::int, floor(random()*1000)::int, {created}, repeat('p',200)"),
+        ("likes", 1.0, 70000,
+         "g, 1+floor({posts}*random())::int, 1+floor({users}*random())::int, {created}"),
+    ],
+    {
+        "profile": "user=posts.user_id|SELECT * FROM posts WHERE user_id=:user ORDER BY created_at DESC LIMIT 30",
+        "user reach": "user=posts.user_id|SELECT count(*) FROM posts p JOIN likes l ON l.post_id=p.id WHERE p.user_id=:user",
+        "topic page": "topic=posts.topic|SELECT * FROM posts WHERE topic=:topic ORDER BY score DESC LIMIT 20",
+        "topic size": "topic=posts.topic|SELECT count(*) FROM posts WHERE topic=:topic",
+        "likes by person": "liker=likes.liker|SELECT * FROM likes WHERE liker=:liker ORDER BY created_at DESC LIMIT 50",
+        "find name": "|SELECT * FROM users WHERE name LIKE 'abc%'",
+        "likes this week": "|SELECT count(*) FROM likes WHERE created_at>now()-interval '7 days'",
+        "trending": "|SELECT post_id,count(*) FROM likes WHERE created_at>now()-interval '30 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
+        "active people": "|SELECT count(DISTINCT liker) FROM likes",
+        "top per topic": "|SELECT * FROM (SELECT id,topic,row_number() OVER (PARTITION BY topic ORDER BY score DESC) n FROM posts) x WHERE n<=3",
+        "posts by country": "|SELECT country,count(*) FROM posts p JOIN users u ON u.id=p.user_id GROUP BY 1",
+        "best posts": "|SELECT id,score FROM posts WHERE score>=998 ORDER BY score DESC",
+        "one post": "|SELECT * FROM likes WHERE post_id=321",
+        "quiet posts": "|SELECT count(*) FROM posts p WHERE NOT EXISTS (SELECT 1 FROM likes l WHERE l.post_id=p.id)",
+    },
+)  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
@@ -113,6 +157,8 @@ SCENARIOS = [
     Scenario("shop, steady", SHOP, Growth(1 / 45, "steady"), (180, 365, 730)),
     Scenario("desk, compound", DESK, Growth(math.log(64) / 730, "compound"), (243, 487, 730)),
     Scenario("desk, steady", DESK, Growth(1 / 45, "steady"), (180, 365, 730)),
+    Scenario("social, compound", SOCIAL, Growth(math.log(64) / 730, "compound"), (243, 487, 730)),
+    Scenario("social, steady", SOCIAL, Growth(1 / 45, "steady"), (180, 365, 730)),
 ]
 
 
@@ -123,14 +169,7 @@ def build(server: str, name: str, scenario: Scenario, day: int, seed: float) -> 
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     head, *indexes = schema.split("CREATE INDEX")
     with psycopg.connect(server, dbname=name, autocommit=True) as conn:
-        conn.execute(
-            head.replace("REFERENCES", "/* REFERENCES")
-            .replace("/* REFERENCES customers", "")
-            .replace("/* REFERENCES orders", "")
-            .replace("/* REFERENCES accounts", "")
-            .replace("/* REFERENCES tickets", "")
-            .encode()
-        )
+        conn.execute(re.sub(r" REFERENCES \w+", "", head).encode())
         conn.execute("SELECT setseed(%s)", (seed,))
         counts: dict[str, int] = {}
         for table, pace, start, columns in tables:
@@ -207,26 +246,32 @@ def run(server: str, scenario: Scenario, seed: float) -> list[dict[str, Any]]:
             ):
                 sandbox.load(stats)
                 plans[method, day] = [sandbox.plan(q.sql, p) for q, _, p in cases]
-    rates = learn_rates([(t[0], p) for t, p in zip(today, plans["slowguard", 0], strict=True)])
+    first = plans["slowguard", 0]
+    server_off = server_error([(t[0], p) for t, p in zip(today, first, strict=True)])
     for day in scenario.days:
         build(server, "backtest", scenario, day, seed / 2)
         actual = measure(server, "backtest", cases)
+        later = plans["slowguard", day]
+        old = previous.forecast(
+            [(t[0], a.tree, b.tree) for t, a, b in zip(today, first, later, strict=True)]
+        )
         rows = max(growth.values(), key=lambda g: g.daily).factor(day)
         for i, (query, variant, _) in enumerate(cases):
             now_ms = today[i][0]
-            ours = estimate(now_ms, plans["slowguard", 0][i], plans["slowguard", day][i], rates)
+            ours = estimate(now_ms, first[i], later[i], server_off)
             guesses = {"no change": now_ms, "times row growth": now_ms * rows}
-            costs = [plans["rows only", d][i]["Total Cost"] for d in (day, 0)]
+            costs = [plans["rows only", d][i].tree["Total Cost"] for d in (day, 0)]
             guesses["rows only"] = now_ms * costs[0] / costs[1]
+            guesses["v0.2"] = old[i]
             guesses["slowguard"] = ours.ms
             records.append({
                 "scenario": scenario.name, "day": day, "query": query.name, "variant": variant,
                 "today_ms": now_ms, "actual_ms": actual[i][0], "guess_ms": guesses, "range_ms": [ours.low, ours.high],
                 "plan_changed": steps(today[i][1]) != steps(actual[i][1]),
-                "plan_right": {m: steps(plans[m, day][i]) == steps(actual[i][1])
+                "plan_right": {m: steps(plans[m, day][i].tree) == steps(actual[i][1])
                                for m in ("rows only", "slowguard")}
                               | {"no change": steps(today[i][1]) == steps(actual[i][1])},
-                "actual_plan": steps(actual[i][1]), "guess_plan": steps(plans["slowguard", day][i]),
+                "actual_plan": steps(actual[i][1]), "guess_plan": steps(later[i].tree),
             })  # fmt: skip
     return records
 
@@ -243,7 +288,7 @@ def summarise(records: list[dict[str, Any]]) -> str:
         " 9 in 10 errors below | Slow ones caught | False alarms |",
         "|---|---|---|---|---|---|---|",
     ]
-    for method in ("no change", "times row growth", "rows only", "slowguard"):
+    for method in ("no change", "times row growth", "rows only", "v0.2", "slowguard"):
         errors = sorted(
             max(r["guess_ms"][method] / r["actual_ms"], r["actual_ms"] / r["guess_ms"][method])
             for r in records

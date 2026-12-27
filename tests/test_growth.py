@@ -6,7 +6,7 @@ from conftest import NOW, times
 
 from slowguard.forecast import growth_for
 from slowguard.growth import Growth, age, best_shape, infer
-from slowguard.snapshot import Snapshot
+from slowguard.snapshot import Column, Snapshot, Table, link_ids
 
 
 @pytest.mark.parametrize("shape", ["steady", "compound"])
@@ -74,3 +74,17 @@ def test_zero_days_changes_nothing(snapshot):
 def test_snapshot_survives_a_round_trip(snapshot, tmp_path):
     snapshot.save(tmp_path / "s.json")
     assert Snapshot.load(tmp_path / "s.json") == snapshot
+
+
+def test_ids_without_a_foreign_key_are_noticed():
+    def whole(name, distinct, low, high):
+        bounds = [str(low + (high - low) * i // 10) for i in range(11)]
+        return Column(name, "int4", 0, 4, distinct, histogram=bounds)
+
+    users = Table("users", 10, 2000, 0, [whole("id", -1, 1, 2000)])
+    likes = Table("likes", 500, 70000, 0, [
+        whole("id", -1, 1, 70000), whole("liker", 1990, 1, 2000),
+        whole("score", 1000, 0, 999), whole("rating", 5, 1, 2000),
+    ])  # fmt: skip
+    link_ids([users, likes])
+    assert [c.references for c in likes.columns] == [None, "users", None, None]

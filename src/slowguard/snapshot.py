@@ -14,6 +14,8 @@ _NUMERIC = {"int2", "int4", "int8", "numeric", "float4", "float8"}
 _TIME = {"date", "timestamp", "timestamptz"}
 _ENUM_LIKE = re.compile(r"[A-Za-z][A-Za-z0-9_ -]{0,31}")
 _MAX_LABELS = 50
+_WHOLE = {"int2", "int4", "int8"}
+_MIN_IDS = 100  # fewer values than this match a range of ids too easily
 
 
 @dataclass
@@ -167,4 +169,38 @@ def take(dsn: str, schema: str = "public") -> Snapshot:
         column = Column(*values)
         column.references = parents.get((oid, column.name))
         tables[oid].columns.append(scrub(column))
+    link_ids(list(tables.values()))
     return Snapshot(now.isoformat(), version, list(tables.values()), settings)
+
+
+def link_ids(tables: list[Table]) -> None:
+    """Notice columns that hold another table's ids although no foreign key says so.
+
+    Without the link, a forecast would assume that for example the number of customers never
+    changes while their orders pile up. The guess is saved in the snapshot, where it can be seen
+    and corrected.
+    """
+
+    def ends(column: Column) -> tuple[int, int] | None:
+        if column.type not in _WHOLE or not column.histogram:
+            return None
+        return int(column.histogram[0]), int(column.histogram[-1])
+
+    ids = [(t, e) for t in tables for c in t.columns if c.n_distinct == -1 and (e := ends(c))]
+    for table in tables:
+        for column in table.columns:
+            found = ends(column)
+            if column.references or column.n_distinct == -1 or not found:
+                continue
+            distinct = (
+                column.n_distinct if column.n_distinct > 0 else -column.n_distinct * table.rows
+            )
+            for parent, (low, high) in ids:
+                slack = (high - low) * 0.02
+                if (
+                    distinct >= max(_MIN_IDS, parent.rows * 0.5)
+                    and abs(found[0] - low) <= slack
+                    and abs(found[1] - high) <= slack
+                ):
+                    column.references = parent.name
+                    break

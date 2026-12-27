@@ -3,6 +3,20 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, minor versions may change
 how things work.
 
+## 0.3.0
+
+### Changed
+- Times come from the amount of each kind of work in a plan instead of its total cost. In our
+  benchmark, false alarms fell from 10 to 3 of 306 forecasts. The typical error after adding an
+  index fell from 4.1x to 1.3x.
+- Checks are about 4 times faster, because only the days that matter are loaded.
+- The forecast range is set to hold 9 in 10 real times.
+
+### Added
+- Columns that hold another table's ids are recognised without a foreign key.
+- `benchmarks/techniques.py` compares twelve ways of forecasting time.
+- Architecture, workflow and tech stack in the README.
+
 ## 0.2.0
 
 ### Added
