@@ -1,5 +1,5 @@
-// Draws one forecast. Used by the report and the live demo.
-const ms = v => (v >= 100 ? Math.round(v).toLocaleString("en") : Number(v.toPrecision(2))) + " ms";
+// Draws one forecast. Used by the report and the live demo. Returns a function that marks a point.
+const ms = v => v >= 1000 ? Number((v / 1000).toPrecision(2)).toLocaleString("en") + " s" : (v >= 100 ? Math.round(v) : Number(v.toPrecision(2))) + " ms";
 const dayText = (start, d, o) => new Date(new Date(start).getTime() + d * 864e5).toLocaleDateString("en-GB", o || { day: "numeric", month: "short", year: "numeric" });
 
 function el(name, attrs, parent, text) {
@@ -9,10 +9,10 @@ function el(name, attrs, parent, text) {
   if (parent) parent.append(node);
   return node;
 }
-function drawChart(box, r, start) {
+function drawChart(box, r, start, H = 340) {
   const fmt = (d, o) => dayText(start, d, o);
   box.replaceChildren();
-  const W = Math.max(320, box.clientWidth), H = 340, L = 64, R = 16, T = 24, B = 32;
+  const W = Math.max(280, box.clientWidth), L = 64, R = 16, T = 24, B = 32;
   const last = r.points.at(-1)[0];
   // Keep the limit readable: later, much slower values run off the top of the chart.
   const top = Math.min(Math.max(...r.points.map(p => p[3]), r.limit_ms * 1.25), r.limit_ms * 4);
@@ -51,4 +51,5 @@ function drawChart(box, r, start) {
   svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
   svg.addEventListener("keydown", e => { const s = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (s) { e.preventDefault(); show(at + s); } });
   box.append(svg, tip);
+  return show;
 }

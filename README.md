@@ -1,14 +1,19 @@
 # Slow Query Guard
 
+[![CI](https://github.com/ishanrajsingh/slow-query-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ishanrajsingh/slow-query-guard/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ishanrajsingh/slow-query-guard)](https://github.com/ishanrajsingh/slow-query-guard/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Tells you the date a PostgreSQL query will become too slow, before it happens.**
 
-A query can be fast on launch day and painful a year later, only because the table grew. Slow
-Query Guard forecasts that day from the statistics PostgreSQL already keeps. It never copies
-your rows.
+A page can be fast on launch day and painful a year later, only because the data grew. Slow Query
+Guard forecasts that day from the statistics PostgreSQL already keeps. It never copies your rows.
 
-**[Try the live demo](https://slowguard-demo.mangosky-ab7211eb.centralindia.azurecontainerapps.io/)**. It sleeps when nobody is visiting, so the first load can be slow.
+**[Try the live demo](https://slowguard-demo.mangosky-ab7211eb.centralindia.azurecontainerapps.io/)**:
+describe your app in plain words and feel how slow it will get. The first visit can take a few
+seconds while the site wakes up.
 
-![Forecast showing product_sales crossing its limit on 21 May 2027](docs/report.jpg)
+![The demo: an online shop's search will feel slow around March 2028](docs/demo.jpg)
 
 For each query it reports:
 
@@ -33,6 +38,8 @@ There were 192 forecasts over 26 queries, two schemas and two kinds of growth.
 An error of 1.08x means the forecast was typically 8% off. The data is synthetic and was
 measured on one laptop. Forecasts for added or dropped indexes are much rougher.
 [Full results and weak spots](docs/accuracy.md).
+
+![Forecast showing product_sales crossing its limit on 21 May 2027](docs/report.jpg)
 
 ## Try it
 
@@ -80,10 +87,10 @@ You can also [run the demo site yourself or deploy it to Azure](docs/deploy.md).
      slow-queries:
        runs-on: ubuntu-latest
        steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@v7
            with: { fetch-depth: 0 }
          - run: git show "origin/$GITHUB_BASE_REF:schema.sql" > /tmp/base.sql
-         - uses: ishanrajsingh/slow-query-guard@main
+         - uses: ishanrajsingh/slow-query-guard@v0.2.0
            with:
              snapshot: slowguard.json
              schema: schema.sql
@@ -117,6 +124,22 @@ sharing it.**
 - The sandbox needs superuser access to PostgreSQL 18+. **Never point it at a real database.**
 - Partitioned tables, extended statistics and schemas other than `public` are not supported yet.
 
-## Contributing
+## Roadmap
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT license](LICENSE).
+- Partitioned tables and schemas other than `public`
+- Read `today_ms` from `pg_stat_statements` instead of asking for it
+- Better forecasts of which new plan PostgreSQL will pick
+- Accuracy results from a real production database
+
+## Project
+
+| | |
+|---|---|
+| Ask a question | [Discussions](https://github.com/ishanrajsingh/slow-query-guard/discussions) |
+| Report a bug or wrong forecast | [Issues](https://github.com/ishanrajsingh/slow-query-guard/issues/new/choose) |
+| Contribute code | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Who decides what, and how to get a role | [GOVERNANCE.md](GOVERNANCE.md) |
+| Report a security problem | [SECURITY.md](SECURITY.md) |
+| What changed | [CHANGELOG.md](CHANGELOG.md) |
+
+Released under the [MIT license](LICENSE).

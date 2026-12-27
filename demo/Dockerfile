@@ -5,7 +5,6 @@ COPY pyproject.toml README.md ./
 COPY src src
 RUN /opt/app/bin/pip install --no-cache-dir '.[demo]'
 COPY demo demo
-COPY examples/shop examples/shop
 ENV PGDATA=/srv/pg/data SLOWGUARD_SANDBOX=postgresql://postgres@/postgres?host=/tmp
 USER postgres
 RUN initdb --auth=trust --no-sync --encoding=UTF8 >/dev/null

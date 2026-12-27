@@ -16,25 +16,64 @@ def client(server) -> Iterator[TestClient]:
         yield client
 
 
+def ask(client, **options):
+    response = client.get("/api/check", params=options)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def test_faster_growth_means_an_earlier_date(client):
-    days = [client.get(f"/api/forecast?months={m}").json()["likely_day"] for m in (6, 12)]
-    assert 0 < days[0] < days[1]
+    assert 0 < ask(client, growth=20)["likely_day"] < ask(client, growth=10)["likely_day"]
 
 
-def test_adding_the_index_helps(client):
-    before = client.get("/api/forecast").json()
-    after = client.get("/api/forecast?index=true").json()
-    assert after["added"] == before["fix"]
-    assert after["today_ms"] < before["today_ms"]
-    assert after["likely_day"] is None or after["likely_day"] > before["likely_day"]
+@pytest.mark.parametrize("page", ["owner", "search", "newest", "week"])
+def test_an_index_keeps_these_pages_fast(client, page):
+    answer = ask(client, page=page)
+    assert answer["likely_day"] is not None
+    assert answer["fix"]["points"][-1][1] < answer["points"][-1][1] / 10
 
 
-@pytest.mark.parametrize("bad", ["query=x;DROP TABLE orders", "months=1", "limit=0", "index=maybe"])
-def test_only_listed_options_are_accepted(client, bad):
-    assert client.get(f"/api/forecast?{bad}").status_code == 422
+def test_big_customers_do_not_hide_the_fix(client):
+    fix = ask(client, page="owner", rows=5_000_000, growth=15, now_ms=250, limit_ms=1000)["fix"]
+    assert fix["likely_day"] is None
+    assert fix["big_customer"]["likely_day"] is not None
+
+
+def test_adding_everything_up_has_no_index_fix(client):
+    answer = ask(client, page="total")
+    assert answer["likely_day"] is not None
+    assert answer["fix"] is None
+
+
+def test_opening_one_record_stays_fast(client):
+    answer = ask(client, page="open")
+    assert answer["likely_day"] is None
+    assert answer["fix"] is None
+
+
+def test_the_biggest_customer_is_hit_first(client):
+    answer = ask(client, page="owner", indexed=True, now_ms=5)
+    assert answer["likely_day"] is None
+    assert answer["big_customer"]["likely_day"] is not None
+
+
+def test_a_page_over_its_limit_is_slow_now(client):
+    assert ask(client, now_ms=500, limit_ms=300)["likely_day"] == 0
+
+
+def test_largest_allowed_numbers_work(client):
+    assert ask(client, page="owner", rows=50_000_000, growth=20)["likely_day"] > 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["page=x;DROP TABLE records", "rows=1", "rows=1e12", "growth=0", "now_ms=nan", "limit_ms=inf"],
+)
+def test_only_sensible_answers_are_accepted(client, bad):
+    assert client.get(f"/api/check?{bad}").status_code == 422
 
 
 def test_page_is_complete_and_locked_down(client):
     response = client.get("/")
-    assert not re.search(r"/\*CHART|<!--SOURCE", response.text)
+    assert not re.search(r"/\*CHART|SOURCE_URL", response.text)
     assert "default-src 'none'" in response.headers["content-security-policy"]
