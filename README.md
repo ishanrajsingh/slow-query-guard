@@ -46,6 +46,8 @@ slowguard check --snapshot examples/shop/snapshot.json --schema examples/shop/sc
 
 Open `report.html`, then run `docker compose down` to stop the sandbox.
 
+To try the interactive demo site instead, see [how to run it or deploy it to Azure](docs/deploy.md).
+
 ## Use it on your database
 
 1. **Save the statistics.** This only reads PostgreSQL's catalog, in a read-only transaction.

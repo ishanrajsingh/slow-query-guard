@@ -4,13 +4,13 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from statistics import median
 from typing import Any, Literal
 
 import psycopg
 
-from slowguard.growth import Growth, Shape, age, best_shape, infer
+from slowguard.growth import Growth, Shape, age, best_shape, infer, rebase
 from slowguard.queries import Query, variants
 from slowguard.sandbox import Sandbox
 from slowguard.snapshot import Snapshot
@@ -132,6 +132,7 @@ class Forecaster:
         base: dict[str, Plan] | None = None,
     ) -> None:
         self._sandbox = sandbox
+        snapshot = rebase(snapshot, datetime.now(UTC))
         self._snapshot = snapshot
         self._horizon = horizon
         self._base = base or {}
@@ -165,14 +166,15 @@ class Forecaster:
             self._plans[key] = self._sandbox.plan(query.sql, params)
         return self._plans[key]
 
-    def run(self, queries: list[Query]) -> list[Result]:
+    def run(self, queries: list[Query], calibration: list[Query] | None = None) -> list[Result]:
+        """Forecast `queries`. `calibration` lists more queries whose timings show the speed."""
         cases = [(q, v, p) for q in queries for v, p in variants(q, self._snapshot).items()]
         # Loading statistics is the slow part, so every query is planned once per load.
         for shape in self._growth:
             for day in self._days():
                 for query, variant, params in cases:
                     self._plan(shape, day, query, variant, params)
-        self._rates = learn_rates([(q.today_ms, self._today(q)) for q in queries])
+        self._rates = learn_rates([(q.today_ms, self._today(q)) for q in calibration or queries])
         return [self._result(*case) for case in cases]
 
     def today_plans(self, queries: list[Query]) -> dict[str, Plan]:

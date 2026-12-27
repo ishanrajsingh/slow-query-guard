@@ -44,15 +44,41 @@ def _parse(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _is_recent(column: Column, now: datetime) -> bool:
+    """Whether a time column runs up to the present, unlike for example a date of birth."""
+    if column.type not in _TIME or not column.histogram or len(column.histogram) < 10:
+        return False
+    low, high = _parse(column.histogram[0]), _parse(column.histogram[-1])
+    return abs(now - high) <= max((high - low) * 0.05, timedelta(days=2))
+
+
+def _format(value: datetime, type_: str) -> str:
+    return value.date().isoformat() if type_ == "date" else value.isoformat()
+
+
+def rebase(snapshot: Snapshot, now: datetime) -> Snapshot:
+    """Return the snapshot as if it had been taken at `now`.
+
+    The planner compares dates with the real present, so an older snapshot would otherwise
+    look like a database that received no rows for weeks.
+    """
+    taken = datetime.fromisoformat(snapshot.taken_at)
+    result = copy.deepcopy(snapshot)
+    result.taken_at = now.isoformat()
+    for column in (c for t in result.tables for c in t.columns):
+        if _is_recent(column, taken):
+            moved = [_parse(v) + (now - taken) for v in column.histogram or []]
+            column.histogram = [_format(v, column.type) for v in moved]
+    return result
+
+
 def clock_column(table: Table, now: datetime) -> Column | None:
     """The column that records when each row was created, if there is one."""
     best: Column | None = None
     for column in table.columns:
-        if column.type not in _TIME or not column.histogram or len(column.histogram) < 10:
-            continue
-        low, high = _parse(column.histogram[0]), _parse(column.histogram[-1])
-        recent = abs(now - high) <= max((high - low) * 0.05, timedelta(days=2))
-        if recent and (best is None or abs(column.correlation or 0) > abs(best.correlation or 0)):
+        if _is_recent(column, now) and (
+            best is None or abs(column.correlation or 0) > abs(best.correlation or 0)
+        ):
             best = column
     return best
 
@@ -107,7 +133,7 @@ def _age_clock(
             aged.append(_at(old, rows * steps))
         else:
             aged.append(now - timedelta(days=days - growth.days_until(rows)))
-    return [v.date().isoformat() if type_ == "date" else v.isoformat() for v in aged]
+    return [_format(v, type_) for v in aged]
 
 
 def _is_serial(column: Column) -> bool:

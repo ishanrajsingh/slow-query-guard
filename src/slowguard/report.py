@@ -101,5 +101,12 @@ def html(results: list[Result], taken_at: str, growing: dict[str, Growth]) -> st
             for r in ordered(results)
         ],
     }
-    template = resources.files("slowguard").joinpath("report.html").read_text()
-    return template.replace("/*DATA*/null", json.dumps(data).replace("<", "\\u003c"))
+    page = asset("report.html")
+    page = page.replace("/*CHART_CSS*/", asset("chart.css")).replace(
+        "/*CHART_JS*/", asset("chart.js")
+    )
+    return page.replace("/*DATA*/null", json.dumps(data).replace("<", "\\u003c"))
+
+
+def asset(name: str) -> str:
+    return resources.files("slowguard").joinpath(name).read_text()
