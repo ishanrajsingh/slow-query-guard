@@ -130,12 +130,14 @@ class Forecaster:
         overrides: dict[str, float] | None = None,
         horizon: int = HORIZON_DAYS,
         base: dict[str, Plan] | None = None,
+        suggest: bool = True,
     ) -> None:
         self._sandbox = sandbox
         snapshot = rebase(snapshot, datetime.now(UTC))
         self._snapshot = snapshot
         self._horizon = horizon
-        self._base = base or {}
+        self._base = dict(base or {})
+        self._suggest_fixes = suggest
         self._rates = DEFAULT_RATES
         self.shape = best_shape(snapshot)
         self._growth: dict[Shape, dict[str, Growth]] = {
@@ -248,7 +250,8 @@ class Forecaster:
                 result.reason = "it reads all of " + ", ".join(dict.fromkeys(scans))
             else:
                 result.reason = "it reads more rows as the data grows"
-            self._suggest(result, self.shape, likely, *case, plan)
+            if self._suggest_fixes:
+                self._suggest(result, self.shape, likely, *case, plan)
         return result
 
     def _suggest(

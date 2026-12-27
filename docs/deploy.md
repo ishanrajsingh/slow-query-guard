@@ -55,7 +55,7 @@ docker run --rm -p 127.0.0.1:8080:8080 slowguard-demo
 
 ## Security
 
-- Visitors pick from fixed options. No SQL or free text reaches the database.
+- Visitors send only numbers within limits and menu choices. No SQL or free text reaches the server.
 - PostgreSQL runs inside the same container with no network port, as a non-root user.
 - GitHub signs in to Azure with a short-lived token. Only the `main` branch can do so, and it can
   only change the `slowguard` resource group.

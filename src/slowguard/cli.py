@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
 
 import psycopg
@@ -29,6 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="slowguard", description="Forecast when a PostgreSQL query will become slow."
     )
+    parser.add_argument("--version", action="version", version=version("slow-query-guard"))
     commands = parser.add_subparsers(dest="command", required=True)
     snap = commands.add_parser("snapshot", help="save planner statistics from a live database")
     snap.add_argument("--dsn", default=os.environ.get("DATABASE_URL"), help="or DATABASE_URL")

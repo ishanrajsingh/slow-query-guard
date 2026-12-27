@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slow-query-guard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Forecasts when a PostgreSQL query will become slow, before it does"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,6 +14,11 @@ dependencies = ["psycopg[binary]>=3.2,<4"]
 [project.optional-dependencies]
 demo = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
 dev = ["httpx>=0.27", "mypy>=1.13", "pytest>=8.3", "pytest-cov>=6", "ruff>=0.8"]
+
+[project.urls]
+Demo = "https://slowguard-demo.mangosky-ab7211eb.centralindia.azurecontainerapps.io/"
+Source = "https://github.com/ishanrajsingh/slow-query-guard"
+Changelog = "https://github.com/ishanrajsingh/slow-query-guard/blob/main/CHANGELOG.md"
 
 [project.scripts]
 slowguard = "slowguard.cli:main"

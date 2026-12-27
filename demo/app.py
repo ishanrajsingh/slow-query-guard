@@ -1,96 +1,111 @@
-"""Live demo: change a pretend shop's growth and watch the forecast move.
+"""Live demo: describe your app in plain words and see when it will get slow.
 
-Visitors can only choose from fixed options. No SQL or free text reaches the database.
+Visitors send numbers and menu choices only. No SQL or free text reaches the database.
 """
 
-import math
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Query, Response
 from fastapi.responses import HTMLResponse
 
-from slowguard import queries
-from slowguard.forecast import Forecaster, Plan
-from slowguard.growth import rebase
+from demo import model
+from slowguard.forecast import Forecaster, Result
+from slowguard.queries import parse
 from slowguard.report import asset
 from slowguard.sandbox import Sandbox
-from slowguard.snapshot import Snapshot
 
-ROOT = Path(__file__).parents[1]
-SHOP = ROOT / "examples" / "shop"
 SERVER = os.environ.get("SLOWGUARD_SANDBOX", "")
-SCHEMA = (SHOP / "schema.sql").read_text()
-QUERIES = {q.name: q for q in queries.load(SHOP / "queries")}
-DAYS_PER_MONTH = 365 / 12
-
-Name = Literal[
-    "product_sales", "large_orders", "customer_order_total", "weekly_sales_by_region",
-    "pending_orders",
-]  # fmt: skip
-Months = Literal["6", "12", "24"]
-Limit = Literal["100", "150", "300", "1000"]
-
+Page = Literal["open", "owner", "search", "newest", "week", "total"]
 _one_at_a_time = Lock()
 
 
-@lru_cache
-def _today() -> tuple[Snapshot, dict[str, Plan]]:
-    snapshot = rebase(Snapshot.load(SHOP / "snapshot.json"), datetime.now(UTC))
-    with Sandbox(SERVER, SCHEMA) as sandbox:
-        return snapshot, Forecaster(sandbox, snapshot).today_plans(list(QUERIES.values()))
+def _summary(result: Result) -> dict[str, Any]:
+    return {
+        "today_ms": result.today_ms,
+        "likely_day": result.likely_day,
+        "earliest_day": result.earliest_day,
+        "latest_day": result.latest_day,
+        "points": result.points,
+    }
 
 
-@lru_cache  # every combination of options fits, so each is worked out at most once
-def _forecast(name: Name, months: Months, limit: Limit, fix: str | None) -> dict[str, Any]:
-    snapshot, base = _today()
-    daily = math.log(2) / (int(months) * DAYS_PER_MONTH)
-    # New orders come mostly from existing customers, so customers grow at half the pace.
-    growth = {"orders": daily, "customers": daily / 2}
-    everything = list(QUERIES.values())
-    query = queries.replace_limit(QUERIES[name], float(limit))
-    schema = SCHEMA + (fix.replace("CONCURRENTLY ", "") if fix else "")
-    with Sandbox(SERVER, schema) as sandbox:
-        forecaster = Forecaster(sandbox, snapshot, growth, base=dict(base))
-        results = forecaster.run([query], calibration=everything)
-    # The last one is the largest customer when customers differ, and the only one otherwise.
-    return asdict(results[-1]) | {"taken_at": snapshot.taken_at}
+def _answer(results: list[Result]) -> dict[str, Any]:
+    """The answer for a typical customer, plus the largest one if they are hit much earlier."""
+    answer = _summary(results[0]) | {"big_customer": None}
+    typical, largest = results[0].likely_day, results[-1].likely_day
+    if largest is not None and (typical is None or largest < typical * 0.7):
+        answer["big_customer"] = _summary(results[-1])
+    return answer
 
 
-def answer(name: Name, months: Months, limit: Limit, index: bool) -> dict[str, Any]:
-    with _one_at_a_time:
-        before = _forecast(name, months, limit, None)
-        if not index or before["fix"] is None:
-            return before | {"added": None}
-        return _forecast(name, months, limit, before["fix"]) | {"added": before["fix"]}
+@lru_cache(maxsize=1024)
+def _check(
+    page: Page, rows: int, growth: float, now_ms: float, limit_ms: float, indexed: bool, today: str
+) -> dict[str, Any]:
+    now = datetime.fromisoformat(today)
+    header = "owner=records.owner_id" if page == "owner" else ""
+    query = parse(
+        page, f"-- slowguard: today_ms={now_ms} limit_ms={limit_ms} {header}\n{model.QUERIES[page]}"
+    )
+    snapshot = model.snapshot(rows, growth, now)
+    daily = model.daily_growth(growth)
+    # New records come mostly from existing customers, so customers grow at half the pace.
+    pace = {"records": daily, "owners": daily / 2}
+    index = model.INDEXES.get(page)
+
+    def forecast(schema: str, base: dict[str, Any] | None = None) -> tuple[list[Result], Any]:
+        with Sandbox(SERVER, schema) as sandbox:
+            forecaster = Forecaster(sandbox, snapshot, pace, base=base, suggest=False)
+            return forecaster.run([query]), forecaster.today_plans([query])
+
+    has_index = indexed and index is not None
+    results, base = forecast(model.SCHEMA + (index or "" if has_index else ""))
+    answer = _answer(results) | {"taken_at": today, "limit_ms": limit_ms, "fix": None}
+    if index and not has_index:
+        fixed, _ = forecast(model.SCHEMA + index, base)
+        if fixed[0].points[-1][1] < results[0].points[-1][1] / 2:
+            answer["fix"] = _answer(fixed) | {"index": index}
+    return answer
+
+
+def _rounded(value: float) -> float:
+    """Two significant digits are plenty for a rough answer, and repeat visits are faster."""
+    return float(f"{value:.2g}")
 
 
 @asynccontextmanager
 async def _warm_up(_: FastAPI) -> AsyncIterator[None]:
-    answer("product_sales", "6", "150", False)
+    check(Response())
     yield
 
 
 app = FastAPI(title="Slow Query Guard demo", lifespan=_warm_up, docs_url=None, redoc_url=None)
 
 
-@app.get("/api/forecast")
-def forecast(
+@app.get("/api/check")
+def check(
     response: Response,
-    query: Name = "product_sales",
-    months: Months = "6",
-    limit: Limit = "150",
-    index: bool = False,
+    page: Page = "search",
+    rows: Annotated[int, Query(ge=1_000, le=50_000_000)] = 1_000_000,
+    growth: Annotated[float, Query(ge=1, le=20)] = 10,
+    now_ms: Annotated[float, Query(ge=0.1, le=60_000)] = 80,
+    limit_ms: Annotated[float, Query(ge=10, le=60_000)] = 300,
+    indexed: bool = False,
 ) -> dict[str, Any]:
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     response.headers["Cache-Control"] = "public, max-age=3600"
-    return answer(query, months, limit, index)
+    with _one_at_a_time:
+        return _check(
+            page, int(_rounded(rows)), _rounded(growth), _rounded(now_ms), _rounded(limit_ms),
+            indexed, today,
+        )  # fmt: skip
 
 
 @app.get("/healthz")
@@ -101,11 +116,9 @@ def healthz() -> dict[str, str]:
 @app.get("/", response_class=HTMLResponse)
 def home() -> HTMLResponse:
     page = (Path(__file__).parent / "index.html").read_text()
-    page = page.replace("/*CHART_CSS*/", asset("chart.css")).replace(
-        "/*CHART_JS*/", asset("chart.js")
-    )
-    source = os.environ.get("SOURCE_URL", "")
-    link = f'<a href="{source}">Source code on GitHub</a>' if source.startswith("https://") else ""
+    page = page.replace("/*CHART_CSS*/", asset("chart.css"))
+    page = page.replace("/*CHART_JS*/", asset("chart.js"))
+    source = os.environ.get("SOURCE_URL") or "https://github.com/ishanrajsingh/slow-query-guard"
     headers = {
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
@@ -113,4 +126,4 @@ def home() -> HTMLResponse:
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
     }
-    return HTMLResponse(page.replace("<!--SOURCE-->", link), headers=headers)
+    return HTMLResponse(page.replace("SOURCE_URL", source), headers=headers)
